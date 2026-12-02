@@ -1,4 +1,3 @@
-"""Giao dien Kiosk khach hang (Streamlit - Port 8501, khong su dung icon/emoji)."""
 
 import os
 from pathlib import Path
@@ -56,7 +55,6 @@ def fetch_lockers() -> list[dict]:
 
 
 st.title("HỆ THỐNG TỦ ĐỒ THÔNG MINH - KIOSK KHÁCH HÀNG")
-st.caption("Xác thực sinh trắc học khuôn mặt (YuNet + SFace 128-D)")
 
 lockers = fetch_lockers()
 total_lockers = len(lockers)
