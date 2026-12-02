@@ -12,12 +12,6 @@ SAMPLES_DIR = PROJECT_ROOT / "backend" / "tests" / "samples"
 load_dotenv(PROJECT_ROOT / ".env")
 BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000").rstrip("/")
 
-SAMPLE_OPTIONS = {
-    "Không dùng ảnh mẫu": None,
-    "Khách hàng A - Ảnh 1 (person_a_1.jpg)": "person_a_1.jpg",
-    "Khách hàng A - Ảnh 2 cùng người (person_a_2.jpg)": "person_a_2.jpg",
-    "Khách hàng B - Khác người (person_b_1.jpg)": "person_b_1.jpg",
-}
 
 st.set_page_config(
     page_title="IoT Smart Locker - Kiosk",
@@ -105,21 +99,13 @@ with st.expander("Tải ảnh lên từ máy tính (dành cho kiểm thử khi k
         type=["jpg", "jpeg", "png"],
         key="kiosk_upload",
     )
-    sample_choice = st.selectbox(
-        "Hoặc chọn ảnh khuôn mặt mẫu có sẵn",
-        options=list(SAMPLE_OPTIONS.keys()),
-        key="kiosk_sample",
-    )
+
 
 selected_bytes = None
 if camera_photo is not None:
     selected_bytes = camera_photo.getvalue()
 elif uploaded_photo is not None:
     selected_bytes = uploaded_photo.getvalue()
-elif SAMPLE_OPTIONS.get(sample_choice):
-    sample_path = SAMPLES_DIR / SAMPLE_OPTIONS[sample_choice]
-    if sample_path.exists():
-        selected_bytes = sample_path.read_bytes()
 
 if selected_bytes is not None:
     st.image(selected_bytes, caption="Ảnh khuôn mặt đã chọn", width=320)
