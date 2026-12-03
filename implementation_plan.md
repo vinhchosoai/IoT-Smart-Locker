@@ -66,7 +66,7 @@
 
 ### Phase 3: Domain Services, REST API Endpoints & Frontend / Startup Scripts
 
-- [ ] **Task 3.1:** Cài đặt nghiệp vụ nhận đồ 2 pha, tự thu hồi "tủ ma", xóa ngay sinh trắc học và khóa đồng thời `RLock`
+- [x] **Task 3.1:** Cài đặt nghiệp vụ nhận đồ 2 pha, tự thu hồi "tủ ma", xóa ngay sinh trắc học và khóa đồng thời `RLock`
   - **Target files:** [locker_service.py](file:///d:/school/IoT/test2/backend/app/services/locker_service.py)
   - **Reference only:** [models.py](file:///d:/school/IoT/test2/backend/app/models.py), [face.py](file:///d:/school/IoT/test2/backend/app/face.py), [mqtt_client.py](file:///d:/school/IoT/test2/backend/app/mqtt_client.py), [config.py](file:///d:/school/IoT/test2/backend/app/config.py) (chỉ đọc interface, không sửa)
   - **Spec:**

@@ -1,17 +1,104 @@
 """Nghiep vu cot loi: gui do, lay do, mo khan cap, goi nhan vien ho tro."""
 
 from datetime import timedelta
+import threading
 import time
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from .. import face
-from ..config import SUPPORT_REQUEST_TIMEOUT_SECONDS
+from ..config import (
+    DEPOSIT_ABANDON_SECONDS,
+    FACE_RETENTION_ON_COMPLETE,
+    PICKUP_GRACE_SECONDS,
+    SUPPORT_REQUEST_TIMEOUT_SECONDS,
+)
 from ..db import utc_now
 from ..models import ActionLog, Locker, LockerSession, User
 from ..mqtt_client import mqtt_manager
+
+
+# Khoa giao dich tong the: kiem tra trung mat + cap phat tu + nhan do + mo khan cap
+_locker_tx_lock = threading.RLock()
+
+LIVE_SESSION_STATUSES = ("ACTIVE", "PENDING_PICKUP")
+
+
+def _purge_biometric_data(session: LockerSession) -> None:
+    """Xoa ngay anh .jpg va vector khuon mat khi ket thuc phien (Privacy-by-Design)."""
+    if FACE_RETENTION_ON_COMPLETE:
+        return
+    face.remove_face_image(session.face_image_path)
+    session.face_embedding = []
+    session.face_image_path = "PURGED"
+    session.biometric_purged_at = utc_now()
+
+
+def cleanup_session_states(db: Session) -> None:
+    """Hoan tat phien nhan do het han va tu thu hoi 'tu ma' (gui do nhung khong mo cua)."""
+    now = utc_now()
+    changed = False
+    with _locker_tx_lock:
+        pending = (
+            db.query(LockerSession)
+            .filter(
+                LockerSession.status == "PENDING_PICKUP",
+                LockerSession.pickup_expires_at.isnot(None),
+                LockerSession.pickup_expires_at <= now,
+            )
+            .all()
+        )
+        for sess in pending:
+            locker = db.query(Locker).filter(Locker.id == sess.locker_id).first()
+            if locker is None or locker.door_state != "CLOSED":
+                continue
+            sess.status = "COMPLETED"
+            sess.check_out_at = now
+            _purge_biometric_data(sess)
+            locker.status = "AVAILABLE"
+            db.add(
+                ActionLog(
+                    locker_id=locker.id,
+                    session_id=sess.id,
+                    action="PICKUP_COMPLETED",
+                    details=f"Tu dong hoan tat nhan do tai {locker.label} sau {PICKUP_GRACE_SECONDS}s",
+                )
+            )
+            changed = True
+
+        abandon_cutoff = now - timedelta(seconds=DEPOSIT_ABANDON_SECONDS)
+        ghosts = (
+            db.query(LockerSession)
+            .filter(
+                LockerSession.status == "ACTIVE",
+                LockerSession.door_opened == False,  # noqa: E712
+                LockerSession.check_in_at <= abandon_cutoff,
+            )
+            .all()
+        )
+        for sess in ghosts:
+            locker = db.query(Locker).filter(Locker.id == sess.locker_id).first()
+            if locker is None or not locker.online:
+                continue
+            sess.status = "CANCELLED"
+            sess.check_out_at = now
+            sess.note = "ABANDONED_DEPOSIT"
+            _purge_biometric_data(sess)
+            locker.status = "AVAILABLE"
+            db.add(
+                ActionLog(
+                    locker_id=locker.id,
+                    session_id=sess.id,
+                    action="ABANDONED_DEPOSIT",
+                    details=f"Huy phien gui do {DEPOSIT_ABANDON_SECONDS}s khong mo cua tai {locker.label}",
+                )
+            )
+            changed = True
+
+        if changed:
+            db.commit()
 
 
 def refresh_support_requests(db: Session) -> None:
@@ -50,109 +137,109 @@ def deposit_item(db: Session, image_bytes: bytes) -> Dict[str, Any]:
             detail=str(exc),
         ) from exc
 
-    # TC-02: Chong gui trung 1 khuon mat khi dang co phien ACTIVE
-    active_sessions = (
-        db.query(LockerSession)
-        .filter(LockerSession.status == "ACTIVE")
-        .all()
-    )
-    candidates = [(s.id, s.face_embedding) for s in active_sessions]
-    matched_session_id, _ = face.find_best_match(embedding, candidates)
-    if matched_session_id is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Khuon mat nay dang co ngan tu gui do chua lay. Vui long lay do truoc khi gui moi.",
-        )
-
-    mqtt_manager.refresh_online_states(db)
-
-    # TC-05: Chon ngan tu AVAILABLE + online = 1 voi khoa dong tranh xung dot dong thoi
-    locker = (
-        db.query(Locker)
-        .filter(Locker.status == "AVAILABLE", Locker.online == True)  # noqa: E712
-        .order_by(Locker.locker_number.asc(), Locker.id.asc())
-        .with_for_update()
-        .first()
-    )
-    if locker is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Hien tai da het ngan tu trong kha dung (hoac tu dang bao tri / ngoai tuyen).",
-        )
-
-    saved_image_path = None
-    try:
-        session = LockerSession(
-            locker_id=locker.id,
-            face_embedding=embedding,
-            face_image_path="pending",
-            status="ACTIVE",
-            check_in_at=utc_now(),
-        )
-        db.add(session)
-        db.flush()
-
-        saved_image_path = face.save_face_image(session.id, image_bytes)
-        session.face_image_path = saved_image_path
-
-        locker.status = "OCCUPIED"
-        locker.lock_state = "UNLOCKED"
-        locker.alert = None
-        # Tu dong tat yeu cau ho tro cu khi tu co nguoi dung moi
-        locker.support_requested_at = None
-        locker.support_note = None
-
-        db.add(
-            ActionLog(
-                locker_id=locker.id,
-                session_id=session.id,
-                action="CHECK_IN",
-                details=f"Khach gui do tai {locker.label} (Session #{session.id}, AI={proc_ms}ms)",
+    saved_image_path: Optional[str] = None
+    with _locker_tx_lock:
+        try:
+            cleanup_session_states(db)
+            live_sessions = (
+                db.query(LockerSession)
+                .filter(LockerSession.status.in_(LIVE_SESSION_STATUSES))
+                .all()
             )
-        )
+            candidates = [(s.id, s.face_embedding) for s in live_sessions if s.face_embedding]
+            matched_session_id, _ = face.find_best_match(embedding, candidates)
+            if matched_session_id is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Khuon mat nay dang co ngan tu gui do chua lay. Vui long lay do truoc khi gui moi.",
+                )
 
-        # TC-09: Gui lenh MQTT mo khoa; rollback DB neu MQTT loi
-        published = mqtt_manager.publish_command(
-            locker_id=locker.id,
-            command="OPEN",
-            reason="CHECK_IN",
-            session_id=session.id,
-            user_type="CUSTOMER",
-        )
-        if not published:
+            mqtt_manager.refresh_online_states(db)
+
+            locker = (
+                db.query(Locker)
+                .filter(Locker.status == "AVAILABLE", Locker.online == True)  # noqa: E712
+                .order_by(Locker.locker_number.asc(), Locker.id.asc())
+                .with_for_update()
+                .first()
+            )
+            if locker is None:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Hien tai da het ngan tu trong kha dung (hoac tu dang bao tri / ngoai tuyen).",
+                )
+
+            session = LockerSession(
+                locker_id=locker.id,
+                face_embedding=embedding,
+                face_image_path="pending",
+                status="ACTIVE",
+                check_in_at=utc_now(),
+                door_opened=False,
+            )
+            db.add(session)
+            db.flush()
+
+            saved_image_path = face.save_face_image(session.id, image_bytes)
+            session.face_image_path = saved_image_path
+
+            locker.status = "OCCUPIED"
+            locker.lock_state = "UNLOCKED"
+            locker.alert = None
+            locker.support_requested_at = None
+            locker.support_note = None
+
+            db.add(
+                ActionLog(
+                    locker_id=locker.id,
+                    session_id=session.id,
+                    action="CHECK_IN",
+                    details=f"Khach gui do tai {locker.label} (Session #{session.id}, AI={proc_ms}ms)",
+                )
+            )
+
+            published = mqtt_manager.publish_command(
+                locker_id=locker.id,
+                command="OPEN",
+                reason="CHECK_IN",
+                session_id=session.id,
+                user_type="CUSTOMER",
+            )
+            if not published:
+                db.rollback()
+                face.remove_face_image(saved_image_path)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Khong the gui lenh mo khoa toi thiet bi (MQTT mat ket noi hoac khong co ACK). Giao dich da duoc hoan tac.",
+                )
+
+            db.commit()
+            db.refresh(session)
+            db.refresh(locker)
+            return {
+                "message": f"Gui do thanh cong! Vui long den {locker.label} - Khoa dien tu da mo.",
+                "session_id": session.id,
+                "locker_id": locker.id,
+                "locker_number": locker.locker_number,
+                "locker_label": locker.label,
+                "check_in_at": session.check_in_at,
+                "face_image_path": session.face_image_path,
+                "processing_time_ms": proc_ms,
+            }
+        except HTTPException:
+            db.rollback()
+            raise
+        except Exception as exc:
             db.rollback()
             face.remove_face_image(saved_image_path)
             raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Khong the gui lenh mo khoa toi thiet bi (MQTT mat ket noi). Giao dich da duoc hoan tac.",
-            )
-
-        db.commit()
-        db.refresh(session)
-        db.refresh(locker)
-        return {
-            "message": f"Gui do thanh cong! Vui long den {locker.label} - Khoa dien tu da mo.",
-            "session_id": session.id,
-            "locker_id": locker.id,
-            "locker_number": locker.locker_number,
-            "locker_label": locker.label,
-            "check_in_at": session.check_in_at,
-            "face_image_path": session.face_image_path,
-            "processing_time_ms": proc_ms,
-        }
-    except HTTPException:
-        raise
-    except Exception as exc:
-        db.rollback()
-        face.remove_face_image(saved_image_path)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Loi he thong khi gui do: {exc}",
-        ) from exc
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Loi he thong khi gui do: {exc}",
+            ) from exc
 
 
 def retrieve_item(db: Session, image_bytes: bytes) -> Dict[str, Any]:
-    """Xu ly lay do tai Kiosk (FR-02, TC-03, TC-04, TC-09)."""
+    """Nhan do 2 pha: ACTIVE -> PENDING_PICKUP (mo chot); hoan tat khi cua mo roi dong lai."""
     try:
         embedding, proc_ms = _extract_with_timing_compat(image_bytes)
     except face.FaceProcessingError as exc:
@@ -161,100 +248,120 @@ def retrieve_item(db: Session, image_bytes: bytes) -> Dict[str, Any]:
             detail=str(exc),
         ) from exc
 
-    active_sessions = (
-        db.query(LockerSession)
-        .filter(LockerSession.status == "ACTIVE")
-        .all()
-    )
-    candidates = [(s.id, s.face_embedding) for s in active_sessions]
-    matched_session_id, min_dist = face.find_best_match(embedding, candidates)
-
-    # TC-04: Khuon mat khong khop -> Khong mo khoa, tra HTTP 401 va ghi log CHECK_OUT_FAIL
-    if matched_session_id is None:
-        db.add(
-            ActionLog(
-                action="CHECK_OUT_FAIL",
-                details=f"Nhan dien khuon mat khi lay do that bai (min_distance={min_dist:.4f}, AI={proc_ms}ms)",
+    with _locker_tx_lock:
+        try:
+            cleanup_session_states(db)
+            live_sessions = (
+                db.query(LockerSession)
+                .filter(LockerSession.status.in_(LIVE_SESSION_STATUSES))
+                .all()
             )
-        )
-        db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Xac thuc khuon mat that bai: Khong tim thay phien gui do phu hop.",
-        )
+            candidates = [(s.id, s.face_embedding) for s in live_sessions if s.face_embedding]
+            matched_session_id, min_dist = face.find_best_match(embedding, candidates)
 
-    session = (
-        db.query(LockerSession)
-        .filter(LockerSession.id == matched_session_id, LockerSession.status == "ACTIVE")
-        .with_for_update()
-        .first()
-    )
-    if session is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Phien gui do khong con hoat dong.",
-        )
+            if matched_session_id is None:
+                db.add(
+                    ActionLog(
+                        action="CHECK_OUT_FAIL",
+                        details=f"Nhan dien khuon mat khi lay do that bai (min_distance={min_dist:.4f}, AI={proc_ms}ms)",
+                    )
+                )
+                db.commit()
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Xac thuc khuon mat that bai: Khong tim thay phien gui do phu hop.",
+                )
 
-    locker = (
-        db.query(Locker)
-        .filter(Locker.id == session.locker_id)
-        .with_for_update()
-        .first()
-    )
-    if locker is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Khong tim thay thong tin ngan tu.",
-        )
+            session = (
+                db.query(LockerSession)
+                .filter(
+                    LockerSession.id == matched_session_id,
+                    LockerSession.status.in_(LIVE_SESSION_STATUSES),
+                )
+                .with_for_update()
+                .first()
+            )
+            if session is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Phien gui do khong con hoat dong.",
+                )
 
-    published = mqtt_manager.publish_command(
-        locker_id=locker.id,
-        command="OPEN",
-        reason="CHECK_OUT",
-        session_id=session.id,
-        user_type="CUSTOMER",
-    )
-    if not published:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Khong the gui lenh mo khoa toi thiet bi (MQTT mat ket noi). Vui long thu lai.",
-        )
+            locker = (
+                db.query(Locker).filter(Locker.id == session.locker_id).with_for_update().first()
+            )
+            if locker is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Khong tim thay thong tin ngan tu.",
+                )
 
-    now = utc_now()
-    session.status = "COMPLETED"
-    session.check_out_at = now
+            reopen = session.status == "PENDING_PICKUP"
+            reason = "REOPEN_PICKUP" if reopen else "CHECK_OUT"
+            published = mqtt_manager.publish_command(
+                locker_id=locker.id,
+                command="OPEN",
+                reason=reason,
+                session_id=session.id,
+                user_type="CUSTOMER",
+            )
+            if not published:
+                db.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Khong the gui lenh mo khoa toi thiet bi (MQTT mat ket noi hoac khong co ACK). Vui long thu lai.",
+                )
 
-    locker.status = "AVAILABLE"
-    locker.lock_state = "UNLOCKED"
-    locker.alert = None
+            now = utc_now()
+            session.status = "PENDING_PICKUP"
+            session.pickup_expires_at = now + timedelta(seconds=PICKUP_GRACE_SECONDS)
+            if not reopen:
+                # Dat lai co cua de pha 2 chi chot khi cua mo roi dong sau lan mo chot nay
+                session.door_opened = False
 
-    db.add(
-        ActionLog(
-            locker_id=locker.id,
-            session_id=session.id,
-            action="CHECK_OUT",
-            details=(
-                f"Khach lay do thanh cong tai {locker.label} "
-                f"(Session #{session.id}, cosine_distance={min_dist:.4f}, AI={proc_ms}ms)"
-            ),
-        )
-    )
+            locker.status = "OCCUPIED"
+            locker.lock_state = "UNLOCKED"
+            locker.alert = None
 
-    db.commit()
-    db.refresh(session)
-    db.refresh(locker)
-    return {
-        "message": f"Xac thuc thanh cong! Vui long lay do tai {locker.label}.",
-        "session_id": session.id,
-        "locker_id": locker.id,
-        "locker_number": locker.locker_number,
-        "locker_label": locker.label,
-        "distance": round(min_dist, 4),
-        "check_in_at": session.check_in_at,
-        "check_out_at": session.check_out_at,
-        "processing_time_ms": proc_ms,
-    }
+            db.add(
+                ActionLog(
+                    locker_id=locker.id,
+                    session_id=session.id,
+                    action="CHECK_OUT",
+                    details=(
+                        f"Khach xac thuc nhan do tai {locker.label} ({reason}, "
+                        f"Session #{session.id}, cosine_distance={min_dist:.4f}, AI={proc_ms}ms)"
+                    ),
+                )
+            )
+
+            db.commit()
+            db.refresh(session)
+            db.refresh(locker)
+            return {
+                "message": (
+                    f"Xac thuc thanh cong! Chot {locker.label} mo trong 5 giay. "
+                    f"Neu chot dong truoc khi keo cua, quet lai trong {PICKUP_GRACE_SECONDS} giay."
+                ),
+                "session_id": session.id,
+                "locker_id": locker.id,
+                "locker_number": locker.locker_number,
+                "locker_label": locker.label,
+                "distance": round(min_dist, 4),
+                "check_in_at": session.check_in_at,
+                "check_out_at": None,
+                "processing_time_ms": proc_ms,
+                "pickup_status": session.status,
+                "pickup_expires_at": session.pickup_expires_at,
+            }
+        except HTTPException:
+            raise
+        except Exception as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Loi he thong khi nhan do: {exc}",
+            ) from exc
 
 
 def emergency_open_locker(
@@ -263,70 +370,68 @@ def emergency_open_locker(
     current_user: User,
     reason: str,
 ) -> Dict[str, Any]:
-    """Mo tu khan cap: ket thuc phien ACTIVE (neu co), tra tu ve AVAILABLE, ghi log (FR-08, TC-08)."""
-    locker = (
-        db.query(Locker)
-        .filter(Locker.id == locker_id)
-        .with_for_update()
-        .first()
-    )
-    if locker is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Khong tim thay tu so {locker_id}.",
+    """Mo tu khan cap: ket thuc phien ACTIVE/PENDING_PICKUP, xoa sinh trac hoc, tra tu ve AVAILABLE (FR-08, TC-08)."""
+    with _locker_tx_lock:
+        locker = db.query(Locker).filter(Locker.id == locker_id).with_for_update().first()
+        if locker is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Khong tim thay tu so {locker_id}.",
+            )
+
+        live_sessions = (
+            db.query(LockerSession)
+            .filter(
+                LockerSession.locker_id == locker.id,
+                LockerSession.status.in_(LIVE_SESSION_STATUSES),
+            )
+            .with_for_update()
+            .all()
         )
+        first_session = live_sessions[0] if live_sessions else None
 
-    active_session = (
-        db.query(LockerSession)
-        .filter(
-            LockerSession.locker_id == locker.id,
-            LockerSession.status == "ACTIVE",
-        )
-        .with_for_update()
-        .first()
-    )
-
-    published = mqtt_manager.publish_command(
-        locker_id=locker.id,
-        command="OPEN",
-        reason="EMERGENCY_OPEN",
-        session_id=active_session.id if active_session else None,
-        user_type=current_user.role,
-    )
-    if not published:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Khong the gui lenh mo khan cap qua MQTT.",
-        )
-
-    closed_session_id = None
-    now = utc_now()
-    if active_session is not None:
-        active_session.status = "COMPLETED"
-        active_session.check_out_at = now
-        active_session.ended_by_user_id = current_user.id
-        active_session.note = f"Mo khan cap boi {current_user.username}: {reason}"
-        closed_session_id = active_session.id
-
-    locker.status = "AVAILABLE"
-    locker.lock_state = "UNLOCKED"
-    locker.alert = None
-
-    db.add(
-        ActionLog(
+        published = mqtt_manager.publish_command(
             locker_id=locker.id,
-            session_id=closed_session_id,
-            user_id=current_user.id,
-            action="EMERGENCY_OPEN",
-            details=f"Mo khan cap {locker.label} boi {current_user.username}. Ly do: {reason}",
+            command="OPEN",
+            reason="EMERGENCY_OPEN",
+            session_id=first_session.id if first_session else None,
+            user_type=current_user.role,
         )
-    )
+        if not published:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Khong the gui lenh mo khan cap qua MQTT.",
+            )
 
-    db.commit()
-    db.refresh(locker)
-    return {
-        "message": f"Da mo khan cap {locker.label} thanh cong.",
-        "locker": locker,
-        "closed_session_id": closed_session_id,
-    }
+        closed_session_id = None
+        now = utc_now()
+        for sess in live_sessions:
+            sess.status = "COMPLETED"
+            sess.check_out_at = now
+            sess.ended_by_user_id = current_user.id
+            sess.note = f"Mo khan cap boi {current_user.username}: {reason}"[:255]
+            _purge_biometric_data(sess)
+            closed_session_id = sess.id
+
+        locker.status = "AVAILABLE"
+        locker.lock_state = "UNLOCKED"
+        locker.alert = None
+
+        db.add(
+            ActionLog(
+                locker_id=locker.id,
+                session_id=closed_session_id,
+                user_id=current_user.id,
+                action="EMERGENCY_OPEN",
+                details=f"Mo khan cap {locker.label} boi {current_user.username}. Ly do: {reason}",
+            )
+        )
+
+        db.commit()
+        db.refresh(locker)
+        return {
+            "message": f"Da mo khan cap {locker.label} thanh cong.",
+            "locker": locker,
+            "closed_session_id": closed_session_id,
+        }
