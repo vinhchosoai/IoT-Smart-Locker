@@ -99,7 +99,7 @@
 
 ### Phase 4: Automated Testing & Statistical Open-Set AI Evaluation
 
-- [ ] **Task 4.1:** Cập nhật và mở rộng bộ kiểm thử tự động (`Concurrency`, `2-Phase Pickup`, `Ghost Locker`, `HMAC/ACK`, `RateLimit`, `CLAHE`)
+- [x] **Task 4.1:** Cập nhật và mở rộng bộ kiểm thử tự động (`Concurrency`, `2-Phase Pickup`, `Ghost Locker`, `HMAC/ACK`, `RateLimit`, `CLAHE`)
   - **Target files:** [test_smart_locker.py](file:///d:/school/IoT/test2/backend/tests/test_smart_locker.py)
   - **Reference only:** Thư mục `backend/app/` (chỉ gọi kiểm thử hành vi qua `TestClient` và service)
   - **Spec:**
