@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     JSON,
     String,
@@ -35,6 +36,7 @@ class User(Base):
 
 class Locker(Base):
     __tablename__ = "lockers"
+    __table_args__ = (Index("ix_lockers_status_online", "status", "online"),)
 
     # id trung voi #define LOCKER_ID tren tung ESP32
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -86,13 +88,14 @@ class Locker(Base):
 
 class LockerSession(Base):
     __tablename__ = "sessions"
+    __table_args__ = (Index("ix_sessions_locker_status", "locker_id", "status"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     locker_id: Mapped[int] = mapped_column(Integer, ForeignKey("lockers.id"), nullable=False, index=True)
     face_embedding: Mapped[list[float]] = mapped_column(JSON, nullable=False)
     face_image_path: Mapped[str] = mapped_column(String(255), nullable=False)
     status: Mapped[str] = mapped_column(
-        Enum("ACTIVE", "COMPLETED", "CANCELLED", name="session_status"),
+        Enum("ACTIVE", "PENDING_PICKUP", "COMPLETED", "CANCELLED", name="session_status"),
         nullable=False,
         default="ACTIVE",
         index=True,
@@ -103,6 +106,9 @@ class LockerSession(Base):
         Integer, ForeignKey("users.id"), nullable=True
     )
     note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    door_opened: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    pickup_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    biometric_purged_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
     locker: Mapped["Locker"] = relationship("Locker", back_populates="sessions")
 

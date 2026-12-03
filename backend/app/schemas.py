@@ -51,6 +51,9 @@ class ActiveSessionSummary(BaseModel):
     id: int
     check_in_at: datetime
     face_image_path: str
+    status: str = "ACTIVE"
+    door_opened: bool = False
+    pickup_expires_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
 
@@ -121,8 +124,10 @@ class KioskRetrieveResponse(BaseModel):
     locker_label: str
     distance: float
     check_in_at: datetime
-    check_out_at: datetime
+    check_out_at: Optional[datetime] = None
     processing_time_ms: float
+    pickup_status: str = "PENDING_PICKUP"
+    pickup_expires_at: Optional[datetime] = None
 
 
 class CallStaffRequest(BaseModel):

@@ -37,25 +37,27 @@ def seed_defaults() -> None:
             else:
                 print(f"[INFO] Tai khoan {username} da ton tai.")
 
-        locker1 = db.query(Locker).filter(Locker.id == 1).first()
-        if locker1 is None:
-            db.add(
-                Locker(
-                    id=1,
-                    locker_number=1,
-                    label="Tủ số 1",
-                    status="AVAILABLE",
-                    door_state="CLOSED",
-                    lock_state="LOCKED",
-                    online=True,
-                    last_seen_at=utc_now(),
+        for number in (1, 2):
+            label = f"T\u1ee7 s\u1ed1 {number}"
+            locker = db.query(Locker).filter(Locker.id == number).first()
+            if locker is None:
+                db.add(
+                    Locker(
+                        id=number,
+                        locker_number=number,
+                        label=label,
+                        status="AVAILABLE",
+                        door_state="CLOSED",
+                        lock_state="LOCKED",
+                        online=True,
+                        last_seen_at=utc_now(),
+                    )
                 )
-            )
-            print("[OK] Da tao tu mac dinh: Tủ số 1 (ID=1)")
-        else:
-            if not locker1.locker_number:
-                locker1.locker_number = 1
-            print("[INFO] Tủ số 1 (ID=1) da ton tai.")
+                print(f"[OK] Da tao ngan tu mac dinh: ID={number}")
+            else:
+                if not locker.locker_number:
+                    locker.locker_number = number
+                print(f"[INFO] Ngan tu ID={number} da ton tai.")
 
         db.commit()
     finally:

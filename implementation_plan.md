@@ -1,4 +1,4 @@
-﻿# Project Plan: Chuẩn hóa Kiến trúc Code-First, Firmware Wokwi Đa Ngăn, Thực nghiệm Open-Set & Hồ sơ Báo cáo IoT Smart Locker
+# Project Plan: Chuẩn hóa Kiến trúc Code-First, Firmware Wokwi Đa Ngăn, Thực nghiệm Open-Set & Hồ sơ Báo cáo IoT Smart Locker
 
 ## Constraints (Luật cứng - AI bắt buộc tuân thủ)
 - **Tech stack:** Python 3.12 (`.venv`), FastAPI, SQLAlchemy 2.0, MySQL 8.0 / SQLite (WAL mode), OpenCV (`YuNet` + `SFace` ONNX + `CLAHE`), `paho-mqtt` 2.x, Streamlit (`:8501` Kiosk, `:8502` Dashboard), PlatformIO C++ Arduino ESP32 (`PubSubClient`, `ArduinoJson`, `LiquidCrystal_I2C`, `mbedtls/md.h`), `scikit-learn` / `matplotlib` / `seaborn`.
@@ -22,7 +22,7 @@
     - Bổ sung và export trong `config.py`: `MQTT_SHARED_SECRET="iot-smartlocker-hmac-secret-2026"`, `MQTT_REQUIRE_ACK=False`, `MQTT_ACK_TIMEOUT_SECONDS=3.0`, `PICKUP_GRACE_SECONDS=60`, `DEPOSIT_ABANDON_SECONDS=90`, `FACE_RETENTION_ON_COMPLETE=False`, `KIOSK_RATE_LIMIT_PER_MINUTE=30`, `KIOSK_API_KEY=""`.
   - **Verify:** Chạy `& "d:\school\IoT\test2\.venv\Scripts\python.exe" -c "from backend.app import config; assert config.FACE_SCORE_THRESHOLD == 0.60 and config.PICKUP_GRACE_SECONDS == 60 and config.FACE_RETENTION_ON_COMPLETE is False"` không báo lỗi.
 
-- [ ] **Task 1.2:** Nâng cấp ORM Models, Composite Indexes, SQLite WAL mode, Pydantic Schemas và dữ liệu Seed 2 ngăn tủ
+- [x] **Task 1.2:** Nâng cấp ORM Models, Composite Indexes, SQLite WAL mode, Pydantic Schemas và dữ liệu Seed 2 ngăn tủ
   - **Target files:** [db.py](file:///d:/school/IoT/test2/backend/app/db.py), [models.py](file:///d:/school/IoT/test2/backend/app/models.py), [schemas.py](file:///d:/school/IoT/test2/backend/app/schemas.py), [seed.py](file:///d:/school/IoT/test2/backend/seed.py)
   - **Reference only:** [config.py](file:///d:/school/IoT/test2/backend/app/config.py) (chỉ đọc hằng số cấu hình, không sửa)
   - **Spec:**
