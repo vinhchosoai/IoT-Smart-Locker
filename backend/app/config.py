@@ -52,3 +52,12 @@ FACE_DISTANCE_THRESHOLD: float = float(os.getenv("FACE_DISTANCE_THRESHOLD", "0.4
 FACE_MIN_LAPLACIAN_VAR: float = float(os.getenv("FACE_MIN_LAPLACIAN_VAR", "8.0"))
 
 BACKEND_URL: str = os.getenv("BACKEND_URL", "http://127.0.0.1:8000")
+
+MQTT_SHARED_SECRET: str = os.getenv("MQTT_SHARED_SECRET", "iot-smartlocker-hmac-secret-2026")
+MQTT_REQUIRE_ACK: bool = os.getenv("MQTT_REQUIRE_ACK", "False").strip().lower() in ("1", "true", "yes")
+MQTT_ACK_TIMEOUT_SECONDS: float = float(os.getenv("MQTT_ACK_TIMEOUT_SECONDS", "3.0"))
+PICKUP_GRACE_SECONDS: int = int(os.getenv("PICKUP_GRACE_SECONDS", "60"))
+DEPOSIT_ABANDON_SECONDS: int = int(os.getenv("DEPOSIT_ABANDON_SECONDS", "90"))
+FACE_RETENTION_ON_COMPLETE: bool = os.getenv("FACE_RETENTION_ON_COMPLETE", "False").strip().lower() in ("1", "true", "yes")
+KIOSK_RATE_LIMIT_PER_MINUTE: int = int(os.getenv("KIOSK_RATE_LIMIT_PER_MINUTE", "30"))
+KIOSK_API_KEY: str = os.getenv("KIOSK_API_KEY", "")
