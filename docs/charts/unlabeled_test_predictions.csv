@@ -1,0 +1,475 @@
+raw_test_sample_id,predicted_class_id,predicted_identity,confidence
+test_raw_0001,9,Gerhard Schroeder,0.9934
+test_raw_0002,31,Tony Blair,0.992
+test_raw_0003,8,George W Bush,0.9989
+test_raw_0004,33,Vladimir Putin,0.9881
+test_raw_0005,28,Serena Williams,0.9938
+test_raw_0006,2,Andre Agassi,0.9913
+test_raw_0007,9,Gerhard Schroeder,0.9817
+test_raw_0008,28,Serena Williams,0.9893
+test_raw_0009,17,John Ashcroft,0.9956
+test_raw_0010,8,George W Bush,0.9962
+test_raw_0011,18,John Negroponte,0.9869
+test_raw_0012,4,Arnold Schwarzenegger,0.9918
+test_raw_0013,3,Ariel Sharon,0.9974
+test_raw_0014,24,Megawati Sukarnoputri,0.9894
+test_raw_0015,7,Donald Rumsfeld,0.9955
+test_raw_0016,26,Recep Tayyip Erdogan,0.9729
+test_raw_0017,8,George W Bush,0.999
+test_raw_0018,33,Vladimir Putin,0.993
+test_raw_0019,5,Colin Powell,0.9973
+test_raw_0020,6,David Beckham,0.9913
+test_raw_0021,8,George W Bush,0.9983
+test_raw_0022,5,Colin Powell,0.9982
+test_raw_0023,8,George W Bush,0.999
+test_raw_0024,1,Alvaro Uribe,0.9605
+test_raw_0025,33,Vladimir Putin,0.995
+test_raw_0026,19,Junichiro Koizumi,0.9954
+test_raw_0027,10,Gloria Macapagal Arroyo,0.9832
+test_raw_0028,31,Tony Blair,0.995
+test_raw_0029,8,George W Bush,0.9988
+test_raw_0030,11,Guillermo Coria,0.9865
+test_raw_0031,33,Vladimir Putin,0.988
+test_raw_0032,25,Nestor Kirchner,0.9903
+test_raw_0033,3,Ariel Sharon,0.9942
+test_raw_0034,32,Vicente Fox,0.9836
+test_raw_0035,31,Tony Blair,0.9971
+test_raw_0036,8,George W Bush,0.9985
+test_raw_0037,3,Ariel Sharon,0.9966
+test_raw_0038,7,Donald Rumsfeld,0.9906
+test_raw_0039,5,Colin Powell,0.998
+test_raw_0040,20,Kofi Annan,0.9885
+test_raw_0041,31,Tony Blair,0.9783
+test_raw_0042,7,Donald Rumsfeld,0.9946
+test_raw_0043,24,Megawati Sukarnoputri,0.9612
+test_raw_0044,16,Jennifer Capriati,0.9878
+test_raw_0045,31,Tony Blair,0.9958
+test_raw_0046,14,Jacques Chirac,0.9941
+test_raw_0047,9,Gerhard Schroeder,0.9931
+test_raw_0048,8,George W Bush,0.9982
+test_raw_0049,8,George W Bush,0.9996
+test_raw_0050,31,Tony Blair,0.9946
+test_raw_0051,13,Hugo Chavez,0.9848
+test_raw_0052,5,Colin Powell,0.9979
+test_raw_0053,14,Jacques Chirac,0.9908
+test_raw_0054,4,Arnold Schwarzenegger,0.996
+test_raw_0055,25,Nestor Kirchner,0.99
+test_raw_0056,8,George W Bush,0.9993
+test_raw_0057,8,George W Bush,0.9985
+test_raw_0058,22,Lleyton Hewitt,0.9918
+test_raw_0059,8,George W Bush,0.9995
+test_raw_0060,5,Colin Powell,0.9987
+test_raw_0061,5,Colin Powell,0.998
+test_raw_0062,19,Junichiro Koizumi,0.9827
+test_raw_0063,23,Luiz Inacio Lula da Silva,0.9933
+test_raw_0064,15,Jean Chretien,0.9858
+test_raw_0065,9,Gerhard Schroeder,0.9779
+test_raw_0066,8,George W Bush,0.9985
+test_raw_0067,5,Colin Powell,0.9984
+test_raw_0068,3,Ariel Sharon,0.9874
+test_raw_0069,21,Laura Bush,0.9808
+test_raw_0070,28,Serena Williams,0.9929
+test_raw_0071,8,George W Bush,0.9991
+test_raw_0072,12,Hans Blix,0.9743
+test_raw_0073,5,Colin Powell,0.9951
+test_raw_0074,9,Gerhard Schroeder,0.989
+test_raw_0075,17,John Ashcroft,0.9926
+test_raw_0076,7,Donald Rumsfeld,0.9942
+test_raw_0077,30,Tom Ridge,0.9759
+test_raw_0078,5,Colin Powell,0.9981
+test_raw_0079,25,Nestor Kirchner,0.9827
+test_raw_0080,8,George W Bush,0.9993
+test_raw_0081,5,Colin Powell,0.9978
+test_raw_0082,5,Colin Powell,0.9982
+test_raw_0083,8,George W Bush,0.9992
+test_raw_0084,4,Arnold Schwarzenegger,0.9919
+test_raw_0085,28,Serena Williams,0.9925
+test_raw_0086,13,Hugo Chavez,0.9939
+test_raw_0087,9,Gerhard Schroeder,0.9962
+test_raw_0088,8,George W Bush,0.9989
+test_raw_0089,7,Donald Rumsfeld,0.9979
+test_raw_0090,30,Tom Ridge,0.9753
+test_raw_0091,6,David Beckham,0.9676
+test_raw_0092,17,John Ashcroft,0.993
+test_raw_0093,8,George W Bush,0.9993
+test_raw_0094,28,Serena Williams,0.9939
+test_raw_0095,8,George W Bush,0.9979
+test_raw_0096,9,Gerhard Schroeder,0.9939
+test_raw_0097,8,George W Bush,0.9994
+test_raw_0098,19,Junichiro Koizumi,0.9889
+test_raw_0099,8,George W Bush,0.9989
+test_raw_0100,17,John Ashcroft,0.9862
+test_raw_0101,10,Gloria Macapagal Arroyo,0.9957
+test_raw_0102,31,Tony Blair,0.9002
+test_raw_0103,26,Recep Tayyip Erdogan,0.9709
+test_raw_0104,10,Gloria Macapagal Arroyo,0.9868
+test_raw_0105,5,Colin Powell,0.9978
+test_raw_0106,13,Hugo Chavez,0.9957
+test_raw_0107,14,Jacques Chirac,0.9851
+test_raw_0108,23,Luiz Inacio Lula da Silva,0.9902
+test_raw_0109,8,George W Bush,0.9991
+test_raw_0110,30,Tom Ridge,0.9915
+test_raw_0111,8,George W Bush,0.9987
+test_raw_0112,8,George W Bush,0.9996
+test_raw_0113,5,Colin Powell,0.9978
+test_raw_0114,6,David Beckham,0.9677
+test_raw_0115,22,Lleyton Hewitt,0.9936
+test_raw_0116,14,Jacques Chirac,0.9921
+test_raw_0117,13,Hugo Chavez,0.9931
+test_raw_0118,16,Jennifer Capriati,0.993
+test_raw_0119,8,George W Bush,0.9986
+test_raw_0120,8,George W Bush,0.9998
+test_raw_0121,31,Tony Blair,0.9864
+test_raw_0122,10,Gloria Macapagal Arroyo,0.9903
+test_raw_0123,33,Vladimir Putin,0.9731
+test_raw_0124,33,Vladimir Putin,0.9759
+test_raw_0125,8,George W Bush,0.9965
+test_raw_0126,15,Jean Chretien,0.9852
+test_raw_0127,5,Colin Powell,0.9983
+test_raw_0128,31,Tony Blair,0.9967
+test_raw_0129,8,George W Bush,0.9996
+test_raw_0130,20,Kofi Annan,0.9762
+test_raw_0131,16,Jennifer Capriati,0.977
+test_raw_0132,0,Alejandro Toledo,0.9902
+test_raw_0133,5,Colin Powell,0.9984
+test_raw_0134,6,David Beckham,0.9843
+test_raw_0135,8,George W Bush,0.9989
+test_raw_0136,18,John Negroponte,0.9866
+test_raw_0137,8,George W Bush,0.9992
+test_raw_0138,8,George W Bush,0.9965
+test_raw_0139,2,Andre Agassi,0.9924
+test_raw_0140,20,Kofi Annan,0.9741
+test_raw_0141,3,Ariel Sharon,0.9947
+test_raw_0142,14,Jacques Chirac,0.9929
+test_raw_0143,5,Colin Powell,0.9972
+test_raw_0144,22,Lleyton Hewitt,0.9842
+test_raw_0145,13,Hugo Chavez,0.9877
+test_raw_0146,8,George W Bush,0.9993
+test_raw_0147,0,Alejandro Toledo,0.9932
+test_raw_0148,27,Roh Moo-hyun,0.9846
+test_raw_0149,15,Jean Chretien,0.9793
+test_raw_0150,0,Alejandro Toledo,0.9875
+test_raw_0151,13,Hugo Chavez,0.9784
+test_raw_0152,33,Vladimir Putin,0.9791
+test_raw_0153,19,Junichiro Koizumi,0.9805
+test_raw_0154,2,Andre Agassi,0.9635
+test_raw_0155,11,Guillermo Coria,0.9744
+test_raw_0156,8,George W Bush,0.9994
+test_raw_0157,13,Hugo Chavez,0.9911
+test_raw_0158,3,Ariel Sharon,0.9966
+test_raw_0159,31,Tony Blair,0.9347
+test_raw_0160,5,Colin Powell,0.9986
+test_raw_0161,8,George W Bush,0.999
+test_raw_0162,3,Ariel Sharon,0.9957
+test_raw_0163,7,Donald Rumsfeld,0.9948
+test_raw_0164,5,Colin Powell,0.9932
+test_raw_0165,8,George W Bush,0.9624
+test_raw_0166,8,George W Bush,0.9994
+test_raw_0167,7,Donald Rumsfeld,0.989
+test_raw_0168,26,Recep Tayyip Erdogan,0.9896
+test_raw_0169,9,Gerhard Schroeder,0.9458
+test_raw_0170,25,Nestor Kirchner,0.9915
+test_raw_0171,29,Silvio Berlusconi,0.9658
+test_raw_0172,26,Recep Tayyip Erdogan,0.9776
+test_raw_0173,8,George W Bush,0.9986
+test_raw_0174,31,Tony Blair,0.9957
+test_raw_0175,30,Tom Ridge,0.9405
+test_raw_0176,9,Gerhard Schroeder,0.9897
+test_raw_0177,8,George W Bush,0.9995
+test_raw_0178,7,Donald Rumsfeld,0.9965
+test_raw_0179,8,George W Bush,0.9987
+test_raw_0180,3,Ariel Sharon,0.9968
+test_raw_0181,8,George W Bush,0.9972
+test_raw_0182,20,Kofi Annan,0.9856
+test_raw_0183,10,Gloria Macapagal Arroyo,0.9955
+test_raw_0184,8,George W Bush,0.9993
+test_raw_0185,8,George W Bush,0.999
+test_raw_0186,8,George W Bush,0.9997
+test_raw_0187,14,Jacques Chirac,0.9881
+test_raw_0188,8,George W Bush,0.9994
+test_raw_0189,28,Serena Williams,0.9896
+test_raw_0190,5,Colin Powell,0.9973
+test_raw_0191,32,Vicente Fox,0.9737
+test_raw_0192,8,George W Bush,0.9947
+test_raw_0193,21,Laura Bush,0.9822
+test_raw_0194,7,Donald Rumsfeld,0.992
+test_raw_0195,9,Gerhard Schroeder,0.9979
+test_raw_0196,15,Jean Chretien,0.9788
+test_raw_0197,8,George W Bush,0.9993
+test_raw_0198,9,Gerhard Schroeder,0.9966
+test_raw_0199,28,Serena Williams,0.9946
+test_raw_0200,8,George W Bush,0.9989
+test_raw_0201,28,Serena Williams,0.9843
+test_raw_0202,24,Megawati Sukarnoputri,0.9836
+test_raw_0203,19,Junichiro Koizumi,0.9943
+test_raw_0204,8,George W Bush,0.9978
+test_raw_0205,2,Andre Agassi,0.9925
+test_raw_0206,13,Hugo Chavez,0.9767
+test_raw_0207,5,Colin Powell,0.9952
+test_raw_0208,5,Colin Powell,0.9975
+test_raw_0209,8,George W Bush,0.9988
+test_raw_0210,18,John Negroponte,0.9748
+test_raw_0211,5,Colin Powell,0.9974
+test_raw_0212,19,Junichiro Koizumi,0.9932
+test_raw_0213,9,Gerhard Schroeder,0.9914
+test_raw_0214,8,George W Bush,0.9983
+test_raw_0215,5,Colin Powell,0.9978
+test_raw_0216,8,George W Bush,0.9989
+test_raw_0217,7,Donald Rumsfeld,0.997
+test_raw_0218,5,Colin Powell,0.9985
+test_raw_0219,8,George W Bush,0.9987
+test_raw_0220,10,Gloria Macapagal Arroyo,0.9806
+test_raw_0221,15,Jean Chretien,0.9961
+test_raw_0222,7,Donald Rumsfeld,0.9969
+test_raw_0223,32,Vicente Fox,0.972
+test_raw_0224,7,Donald Rumsfeld,0.9939
+test_raw_0225,10,Gloria Macapagal Arroyo,0.9878
+test_raw_0226,5,Colin Powell,0.9966
+test_raw_0227,1,Alvaro Uribe,0.9258
+test_raw_0228,13,Hugo Chavez,0.9891
+test_raw_0229,8,George W Bush,0.9981
+test_raw_0230,22,Lleyton Hewitt,0.9839
+test_raw_0231,31,Tony Blair,0.9961
+test_raw_0232,8,George W Bush,0.9985
+test_raw_0233,5,Colin Powell,0.9981
+test_raw_0234,8,George W Bush,0.9993
+test_raw_0235,0,Alejandro Toledo,0.9915
+test_raw_0236,7,Donald Rumsfeld,0.994
+test_raw_0237,29,Silvio Berlusconi,0.964
+test_raw_0238,31,Tony Blair,0.9968
+test_raw_0239,23,Luiz Inacio Lula da Silva,0.9896
+test_raw_0240,21,Laura Bush,0.987
+test_raw_0241,19,Junichiro Koizumi,0.9964
+test_raw_0242,18,John Negroponte,0.9929
+test_raw_0243,15,Jean Chretien,0.9899
+test_raw_0244,8,George W Bush,0.9986
+test_raw_0245,21,Laura Bush,0.9838
+test_raw_0246,3,Ariel Sharon,0.9871
+test_raw_0247,3,Ariel Sharon,0.9934
+test_raw_0248,32,Vicente Fox,0.9826
+test_raw_0249,9,Gerhard Schroeder,0.9955
+test_raw_0250,5,Colin Powell,0.9988
+test_raw_0251,31,Tony Blair,0.9975
+test_raw_0252,9,Gerhard Schroeder,0.9959
+test_raw_0253,8,George W Bush,0.9988
+test_raw_0254,30,Tom Ridge,0.9781
+test_raw_0255,31,Tony Blair,0.9981
+test_raw_0256,8,George W Bush,0.9968
+test_raw_0257,8,George W Bush,0.9985
+test_raw_0258,8,George W Bush,0.999
+test_raw_0259,14,Jacques Chirac,0.9949
+test_raw_0260,8,George W Bush,0.9998
+test_raw_0261,4,Arnold Schwarzenegger,0.9863
+test_raw_0262,8,George W Bush,0.9984
+test_raw_0263,31,Tony Blair,0.9917
+test_raw_0264,30,Tom Ridge,0.961
+test_raw_0265,5,Colin Powell,0.9974
+test_raw_0266,8,George W Bush,0.9991
+test_raw_0267,8,George W Bush,0.9993
+test_raw_0268,15,Jean Chretien,0.9917
+test_raw_0269,17,John Ashcroft,0.9934
+test_raw_0270,9,Gerhard Schroeder,0.9889
+test_raw_0271,29,Silvio Berlusconi,0.9875
+test_raw_0272,13,Hugo Chavez,0.9951
+test_raw_0273,5,Colin Powell,0.9989
+test_raw_0274,8,George W Bush,0.9985
+test_raw_0275,7,Donald Rumsfeld,0.9933
+test_raw_0276,8,George W Bush,0.9991
+test_raw_0277,14,Jacques Chirac,0.9463
+test_raw_0278,7,Donald Rumsfeld,0.9974
+test_raw_0279,31,Tony Blair,0.9971
+test_raw_0280,13,Hugo Chavez,0.9398
+test_raw_0281,3,Ariel Sharon,0.997
+test_raw_0282,5,Colin Powell,0.9958
+test_raw_0283,29,Silvio Berlusconi,0.9889
+test_raw_0284,24,Megawati Sukarnoputri,0.9864
+test_raw_0285,4,Arnold Schwarzenegger,0.988
+test_raw_0286,8,George W Bush,0.9995
+test_raw_0287,20,Kofi Annan,0.981
+test_raw_0288,17,John Ashcroft,0.9881
+test_raw_0289,31,Tony Blair,0.9947
+test_raw_0290,4,Arnold Schwarzenegger,0.9899
+test_raw_0291,16,Jennifer Capriati,0.9915
+test_raw_0292,25,Nestor Kirchner,0.9827
+test_raw_0293,29,Silvio Berlusconi,0.9253
+test_raw_0294,8,George W Bush,0.9989
+test_raw_0295,30,Tom Ridge,0.977
+test_raw_0296,26,Recep Tayyip Erdogan,0.9892
+test_raw_0297,8,George W Bush,0.9984
+test_raw_0298,7,Donald Rumsfeld,0.9954
+test_raw_0299,12,Hans Blix,0.9847
+test_raw_0300,27,Roh Moo-hyun,0.9904
+test_raw_0301,5,Colin Powell,0.9988
+test_raw_0302,32,Vicente Fox,0.9908
+test_raw_0303,7,Donald Rumsfeld,0.9953
+test_raw_0304,24,Megawati Sukarnoputri,0.9869
+test_raw_0305,24,Megawati Sukarnoputri,0.9855
+test_raw_0306,8,George W Bush,0.9994
+test_raw_0307,22,Lleyton Hewitt,0.9144
+test_raw_0308,31,Tony Blair,0.9956
+test_raw_0309,8,George W Bush,0.9994
+test_raw_0310,19,Junichiro Koizumi,0.9933
+test_raw_0311,8,George W Bush,0.9991
+test_raw_0312,26,Recep Tayyip Erdogan,0.9178
+test_raw_0313,17,John Ashcroft,0.9932
+test_raw_0314,2,Andre Agassi,0.9791
+test_raw_0315,7,Donald Rumsfeld,0.9939
+test_raw_0316,1,Alvaro Uribe,0.9904
+test_raw_0317,27,Roh Moo-hyun,0.9879
+test_raw_0318,29,Silvio Berlusconi,0.9899
+test_raw_0319,31,Tony Blair,0.9957
+test_raw_0320,5,Colin Powell,0.9983
+test_raw_0321,11,Guillermo Coria,0.9905
+test_raw_0322,0,Alejandro Toledo,0.9908
+test_raw_0323,11,Guillermo Coria,0.9908
+test_raw_0324,10,Gloria Macapagal Arroyo,0.9929
+test_raw_0325,9,Gerhard Schroeder,0.9591
+test_raw_0326,8,George W Bush,0.9969
+test_raw_0327,16,Jennifer Capriati,0.9904
+test_raw_0328,22,Lleyton Hewitt,0.9745
+test_raw_0329,7,Donald Rumsfeld,0.9943
+test_raw_0330,9,Gerhard Schroeder,0.9929
+test_raw_0331,16,Jennifer Capriati,0.9844
+test_raw_0332,5,Colin Powell,0.9979
+test_raw_0333,8,George W Bush,0.9992
+test_raw_0334,5,Colin Powell,0.9962
+test_raw_0335,31,Tony Blair,0.9972
+test_raw_0336,11,Guillermo Coria,0.9915
+test_raw_0337,5,Colin Powell,0.997
+test_raw_0338,31,Tony Blair,0.998
+test_raw_0339,21,Laura Bush,0.9943
+test_raw_0340,8,George W Bush,0.9953
+test_raw_0341,18,John Negroponte,0.8981
+test_raw_0342,5,Colin Powell,0.9981
+test_raw_0343,1,Alvaro Uribe,0.9631
+test_raw_0344,20,Kofi Annan,0.982
+test_raw_0345,23,Luiz Inacio Lula da Silva,0.9915
+test_raw_0346,17,John Ashcroft,0.9882
+test_raw_0347,14,Jacques Chirac,0.9681
+test_raw_0348,31,Tony Blair,0.9975
+test_raw_0349,5,Colin Powell,0.9985
+test_raw_0350,21,Laura Bush,0.8789
+test_raw_0351,8,George W Bush,0.9986
+test_raw_0352,8,George W Bush,0.9994
+test_raw_0353,19,Junichiro Koizumi,0.9951
+test_raw_0354,33,Vladimir Putin,0.9926
+test_raw_0355,5,Colin Powell,0.9978
+test_raw_0356,8,George W Bush,0.9993
+test_raw_0357,8,George W Bush,0.9991
+test_raw_0358,27,Roh Moo-hyun,0.9898
+test_raw_0359,8,George W Bush,0.9996
+test_raw_0360,17,John Ashcroft,0.974
+test_raw_0361,8,George W Bush,0.9989
+test_raw_0362,8,George W Bush,0.9974
+test_raw_0363,0,Alejandro Toledo,0.9852
+test_raw_0364,8,George W Bush,0.9994
+test_raw_0365,5,Colin Powell,0.9979
+test_raw_0366,19,Junichiro Koizumi,0.9911
+test_raw_0367,21,Laura Bush,0.9954
+test_raw_0368,31,Tony Blair,0.9899
+test_raw_0369,9,Gerhard Schroeder,0.9919
+test_raw_0370,23,Luiz Inacio Lula da Silva,0.9723
+test_raw_0371,12,Hans Blix,0.9857
+test_raw_0372,8,George W Bush,0.9994
+test_raw_0373,9,Gerhard Schroeder,0.9962
+test_raw_0374,9,Gerhard Schroeder,0.9966
+test_raw_0375,31,Tony Blair,0.9912
+test_raw_0376,3,Ariel Sharon,0.9862
+test_raw_0377,15,Jean Chretien,0.9931
+test_raw_0378,27,Roh Moo-hyun,0.9865
+test_raw_0379,25,Nestor Kirchner,0.9801
+test_raw_0380,6,David Beckham,0.9774
+test_raw_0381,13,Hugo Chavez,0.9932
+test_raw_0382,8,George W Bush,0.9995
+test_raw_0383,12,Hans Blix,0.9808
+test_raw_0384,9,Gerhard Schroeder,0.9938
+test_raw_0385,10,Gloria Macapagal Arroyo,0.9925
+test_raw_0386,3,Ariel Sharon,0.9735
+test_raw_0387,8,George W Bush,0.9996
+test_raw_0388,8,George W Bush,0.9983
+test_raw_0389,32,Vicente Fox,0.9555
+test_raw_0390,24,Megawati Sukarnoputri,0.9855
+test_raw_0391,28,Serena Williams,0.9873
+test_raw_0392,33,Vladimir Putin,0.9783
+test_raw_0393,8,George W Bush,0.9993
+test_raw_0394,8,George W Bush,0.9995
+test_raw_0395,20,Kofi Annan,0.9684
+test_raw_0396,0,Alejandro Toledo,0.9648
+test_raw_0397,23,Luiz Inacio Lula da Silva,0.9917
+test_raw_0398,1,Alvaro Uribe,0.9548
+test_raw_0399,4,Arnold Schwarzenegger,0.9934
+test_raw_0400,22,Lleyton Hewitt,0.9888
+test_raw_0401,8,George W Bush,0.9982
+test_raw_0402,8,George W Bush,0.999
+test_raw_0403,14,Jacques Chirac,0.9845
+test_raw_0404,8,George W Bush,0.9997
+test_raw_0405,6,David Beckham,0.9843
+test_raw_0406,15,Jean Chretien,0.9883
+test_raw_0407,8,George W Bush,0.9994
+test_raw_0408,7,Donald Rumsfeld,0.9827
+test_raw_0409,8,George W Bush,0.9966
+test_raw_0410,8,George W Bush,0.9997
+test_raw_0411,1,Alvaro Uribe,0.9868
+test_raw_0412,12,Hans Blix,0.9806
+test_raw_0413,7,Donald Rumsfeld,0.9819
+test_raw_0414,27,Roh Moo-hyun,0.988
+test_raw_0415,23,Luiz Inacio Lula da Silva,0.9871
+test_raw_0416,8,George W Bush,0.998
+test_raw_0417,5,Colin Powell,0.9968
+test_raw_0418,31,Tony Blair,0.9968
+test_raw_0419,16,Jennifer Capriati,0.9897
+test_raw_0420,17,John Ashcroft,0.9769
+test_raw_0421,8,George W Bush,0.9992
+test_raw_0422,23,Luiz Inacio Lula da Silva,0.8543
+test_raw_0423,8,George W Bush,0.9986
+test_raw_0424,0,Alejandro Toledo,0.9883
+test_raw_0425,7,Donald Rumsfeld,0.9926
+test_raw_0426,19,Junichiro Koizumi,0.992
+test_raw_0427,12,Hans Blix,0.9838
+test_raw_0428,25,Nestor Kirchner,0.9829
+test_raw_0429,9,Gerhard Schroeder,0.9954
+test_raw_0430,5,Colin Powell,0.9982
+test_raw_0431,13,Hugo Chavez,0.9874
+test_raw_0432,28,Serena Williams,0.9876
+test_raw_0433,27,Roh Moo-hyun,0.9626
+test_raw_0434,8,George W Bush,0.9964
+test_raw_0435,2,Andre Agassi,0.989
+test_raw_0436,12,Hans Blix,0.9674
+test_raw_0437,14,Jacques Chirac,0.9912
+test_raw_0438,5,Colin Powell,0.9982
+test_raw_0439,3,Ariel Sharon,0.9861
+test_raw_0440,22,Lleyton Hewitt,0.993
+test_raw_0441,28,Serena Williams,0.987
+test_raw_0442,5,Colin Powell,0.9969
+test_raw_0443,8,George W Bush,0.9987
+test_raw_0444,12,Hans Blix,0.9784
+test_raw_0445,5,Colin Powell,0.998
+test_raw_0446,3,Ariel Sharon,0.9976
+test_raw_0447,8,George W Bush,0.9994
+test_raw_0448,8,George W Bush,0.999
+test_raw_0449,23,Luiz Inacio Lula da Silva,0.9923
+test_raw_0450,8,George W Bush,0.9993
+test_raw_0451,5,Colin Powell,0.9974
+test_raw_0452,8,George W Bush,0.9991
+test_raw_0453,11,Guillermo Coria,0.9905
+test_raw_0454,19,Junichiro Koizumi,0.9907
+test_raw_0455,8,George W Bush,0.9993
+test_raw_0456,5,Colin Powell,0.9975
+test_raw_0457,16,Jennifer Capriati,0.9927
+test_raw_0458,33,Vladimir Putin,0.9945
+test_raw_0459,15,Jean Chretien,0.9871
+test_raw_0460,16,Jennifer Capriati,0.9836
+test_raw_0461,5,Colin Powell,0.9981
+test_raw_0462,18,John Negroponte,0.9613
+test_raw_0463,2,Andre Agassi,0.9807
+test_raw_0464,31,Tony Blair,0.9958
+test_raw_0465,15,Jean Chretien,0.9935
+test_raw_0466,31,Tony Blair,0.9929
+test_raw_0467,4,Arnold Schwarzenegger,0.9898
+test_raw_0468,7,Donald Rumsfeld,0.9952
+test_raw_0469,13,Hugo Chavez,0.96
+test_raw_0470,1,Alvaro Uribe,0.9847
+test_raw_0471,21,Laura Bush,0.9977
+test_raw_0472,7,Donald Rumsfeld,0.9845
+test_raw_0473,31,Tony Blair,0.9893
+test_raw_0474,8,George W Bush,0.9974
