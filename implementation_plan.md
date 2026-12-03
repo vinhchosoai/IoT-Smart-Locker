@@ -36,7 +36,7 @@
 
 ### Phase 2: AI Face Pipeline & Bidirectional MQTT / ESP32 Firmware
 
-- [ ] **Task 2.1:** Bổ sung tiền xử lý cân bằng sáng cục bộ `CLAHE` và chuẩn hóa L2 cho pipeline `YuNet + SFace`
+- [x] **Task 2.1:** Bổ sung tiền xử lý cân bằng sáng cục bộ `CLAHE` và chuẩn hóa L2 cho pipeline `YuNet + SFace`
   - **Target files:** [face.py](file:///d:/school/IoT/test2/backend/app/face.py)
   - **Reference only:** [config.py](file:///d:/school/IoT/test2/backend/app/config.py) (chỉ đọc ngưỡng cấu hình AI, không sửa)
   - **Spec:**

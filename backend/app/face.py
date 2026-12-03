@@ -30,6 +30,8 @@ _model_lock = threading.Lock()
 _detector = None
 _yolov5_net = None
 _recognizer = None
+CLAHE_MEAN_L_THRESHOLD = 110.0
+CLAHE_STD_L_THRESHOLD = 42.0
 _face_processing_times_ms: Deque[float] = deque(maxlen=200)
 
 
@@ -107,6 +109,19 @@ def check_liveness(bgr_img: np.ndarray) -> bool:
     return True
 
 
+def apply_clahe_lighting(bgr_img: np.ndarray) -> np.ndarray:
+    """Can bang sang cuc bo CLAHE tren kenh L (LAB) khi anh thieu sang hoac thieu tuong phan."""
+    lab = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2LAB)
+    l_chan, a_chan, b_chan = cv2.split(lab)
+    mean_l = float(l_chan.mean())
+    std_l = float(l_chan.std())
+    if mean_l >= CLAHE_MEAN_L_THRESHOLD and std_l >= CLAHE_STD_L_THRESHOLD:
+        return bgr_img
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    l_eq = clahe.apply(l_chan)
+    return cv2.cvtColor(cv2.merge((l_eq, a_chan, b_chan)), cv2.COLOR_LAB2BGR)
+
+
 def _detect_with_yolov5(bgr_img: np.ndarray) -> Optional[np.ndarray]:
     """Chay YOLOv5-face ONNX (neu duoc bat) va tra ve vector 15 phan tu tuong thich SFace alignCrop."""
     if _yolov5_net is None:
@@ -156,6 +171,7 @@ def extract_embedding_with_timing(image_bytes: bytes) -> Tuple[List[float], floa
         raise FaceProcessingError("Kich thuoc anh qua nho de nhan dien khuon mat.")
 
     check_liveness(bgr_img)
+    bgr_img = apply_clahe_lighting(bgr_img)
     detector, recognizer = _get_models()
 
     with _model_lock:
@@ -258,8 +274,8 @@ def save_face_image(session_id: int, image_bytes: bytes) -> str:
 
 
 def remove_face_image(rel_path: Optional[str]) -> None:
-    """Xoa file anh neu giao dich bi rollback."""
-    if not rel_path:
+    """Xoa file anh (rollback hoac xoa sinh trac hoc); an toan voi None, rong va 'PURGED'."""
+    if not rel_path or rel_path == "PURGED":
         return
     p = Path(rel_path)
     if not p.is_absolute():
