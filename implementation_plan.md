@@ -44,7 +44,7 @@
     - Chuẩn hóa vector đặc trưng đầu ra theo chuẩn L2 (`128-D float32`) và đảm bảo `remove_face_image()` xử lý an toàn cả khi đường dẫn là `"PURGED"` hoặc `None`.
   - **Verify:** Chạy `& "d:\school\IoT\test2\.venv\Scripts\python.exe" -m pytest backend/tests/test_smart_locker.py -k "test_ai_pipeline" -v` pass 100%.
 
-- [ ] **Task 2.2:** Nâng cấp `MQTTManager` hỗ trợ ký `HMAC-SHA256`, đợi `ACK` hai chiều, sửa quét Offline và đồng bộ chu trình đóng cửa
+- [x] **Task 2.2:** Nâng cấp `MQTTManager` hỗ trợ ký `HMAC-SHA256`, đợi `ACK` hai chiều, sửa quét Offline và đồng bộ chu trình đóng cửa
   - **Target files:** [mqtt_client.py](file:///d:/school/IoT/test2/backend/app/mqtt_client.py)
   - **Reference only:** [models.py](file:///d:/school/IoT/test2/backend/app/models.py), [config.py](file:///d:/school/IoT/test2/backend/app/config.py), [face.py](file:///d:/school/IoT/test2/backend/app/face.py) (chỉ đọc model/hàm xóa ảnh, không sửa)
   - **Spec:**

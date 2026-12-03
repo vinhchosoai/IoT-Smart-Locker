@@ -1,27 +1,43 @@
 """Quan ly ket noi MQTT (paho-mqtt) giao tiep voi ESP32 (tuong thich Muc 3.4 va 1 ESP32 = 1 Locker)."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
+import hashlib
+import hmac
 import json
 import logging
 import re
 import threading
 import time
+import uuid
 from typing import Any, Callable, Dict, Optional
 
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
 from sqlalchemy.orm import Session
 
+from . import face
 from .config import (
+    FACE_RETENTION_ON_COMPLETE,
+    MQTT_ACK_TIMEOUT_SECONDS,
     MQTT_BROKER_HOST,
     MQTT_BROKER_PORT,
+    MQTT_REQUIRE_ACK,
+    MQTT_SHARED_SECRET,
     MQTT_TOPIC_PREFIX,
     OFFLINE_TIMEOUT_SECONDS,
 )
 from .db import SessionLocal, utc_now
-from .models import ActionLog, Locker
+from .models import ActionLog, Locker, LockerSession
 
 logger = logging.getLogger(__name__)
+
+
+def sign_command(locker_id: int, command: str, command_id: str, timestamp: int) -> str:
+    """Tinh chu ky HMAC-SHA256 (hex) tren chuoi locker_id:command:command_id:timestamp."""
+    message = f"{locker_id}:{command}:{command_id}:{timestamp}"
+    return hmac.new(
+        MQTT_SHARED_SECRET.encode("utf-8"), message.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
 
 
 class MQTTManager:
@@ -33,6 +49,9 @@ class MQTTManager:
         self._lock = threading.Lock()
         self._started = False
         self._heartbeat_lockers: set[int] = set()
+        self._ack_events: Dict[str, threading.Event] = {}
+        self._ack_lock = threading.Lock()
+        self._boot_monotonic = time.monotonic()
 
     @property
     def is_connected(self) -> bool:
@@ -42,6 +61,7 @@ class MQTTManager:
         with self._lock:
             if self._started:
                 return
+            self._boot_monotonic = time.monotonic()
             client_id = f"smartlocker-backend-{int(time.time())}"
             self._client = mqtt.Client(
                 callback_api_version=CallbackAPIVersion.VERSION2,
@@ -122,6 +142,13 @@ class MQTTManager:
         db_factory: Callable[[], Session] = SessionLocal,
     ) -> None:
         """Cap nhat trang thai cua/khoa/canh bao va nhat ky DOOR_OPEN_TIMEOUT (TC-07 & Muc 3.4)."""
+        ack_id = payload.get("ack_command_id")
+        if ack_id:
+            with self._ack_lock:
+                event = self._ack_events.get(str(ack_id))
+            if event is not None and str(payload.get("ack_status", "OK")).upper() == "OK":
+                event.set()
+
         db = db_factory()
         try:
             locker = db.query(Locker).filter(Locker.id == locker_id).first()
@@ -146,6 +173,7 @@ class MQTTManager:
             door_state = payload.get("door_state") or payload.get("door")
             if door_state in ("OPEN", "CLOSED"):
                 locker.door_state = door_state
+                self._sync_session_with_door(db, locker, door_state, now)
 
             lock_state = payload.get("lock_state")
             if lock_state in ("LOCKED", "UNLOCKED"):
@@ -175,20 +203,56 @@ class MQTTManager:
         finally:
             db.close()
 
-    def refresh_online_states(self, db: Session, enforce_all: bool = False) -> None:
-        """Danh dau offline neu tu da gui heartbeat truoc do nhung qua han OFFLINE_TIMEOUT_SECONDS."""
-        cutoff = utc_now() - timedelta(seconds=OFFLINE_TIMEOUT_SECONDS)
-        target_ids = list(self._heartbeat_lockers)
-        query = db.query(Locker).filter(Locker.online == True)  # noqa: E712
-        if not enforce_all:
-            if not target_ids:
-                return
-            query = query.filter(Locker.id.in_(target_ids))
+    @staticmethod
+    def _sync_session_with_door(db: Session, locker: Locker, door_state: str, now) -> None:
+        """Ghi nhan cua da mo vat ly va chot COMPLETED khi cua dong lai sau pha nhan do."""
+        session = (
+            db.query(LockerSession)
+            .filter(
+                LockerSession.locker_id == locker.id,
+                LockerSession.status.in_(("ACTIVE", "PENDING_PICKUP")),
+            )
+            .order_by(LockerSession.id.desc())
+            .first()
+        )
+        if session is None:
+            return
+        if door_state == "OPEN":
+            session.door_opened = True
+            return
+        if session.status == "PENDING_PICKUP" and session.door_opened:
+            session.status = "COMPLETED"
+            session.check_out_at = now
+            if not FACE_RETENTION_ON_COMPLETE:
+                face.remove_face_image(session.face_image_path)
+                session.face_embedding = []
+                session.face_image_path = "PURGED"
+                session.biometric_purged_at = now
+            locker.status = "AVAILABLE"
+            db.add(
+                ActionLog(
+                    locker_id=locker.id,
+                    session_id=session.id,
+                    action="PICKUP_COMPLETED",
+                    details=f"Hoan tat nhan do tai {locker.label}, cua da dong lai",
+                )
+            )
 
-        expired = query.filter(
-            Locker.last_seen_at.isnot(None),
-            Locker.last_seen_at < cutoff,
-        ).all()
+    def refresh_online_states(self, db: Session, enforce_all: bool = False) -> None:
+        """Danh dau offline moi tu dang online qua han OFFLINE_TIMEOUT_SECONDS (khong phu thuoc heartbeat set)."""
+        in_grace = (time.monotonic() - self._boot_monotonic) < OFFLINE_TIMEOUT_SECONDS
+        if in_grace and not enforce_all:
+            return
+        cutoff = utc_now() - timedelta(seconds=OFFLINE_TIMEOUT_SECONDS)
+        expired = (
+            db.query(Locker)
+            .filter(
+                Locker.online == True,  # noqa: E712
+                Locker.last_seen_at.isnot(None),
+                Locker.last_seen_at < cutoff,
+            )
+            .all()
+        )
         if expired:
             for locker in expired:
                 locker.online = False
@@ -201,8 +265,9 @@ class MQTTManager:
         reason: str = "CHECK_IN",
         session_id: Optional[int] = None,
         user_type: str = "CUSTOMER",
+        wait_ack: Optional[bool] = None,
     ) -> bool:
-        """Gui lenh mo khoa xuong ESP32 (day du truong theo Muc 3.4 bao cao va 1-ESP32-per-locker)."""
+        """Gui lenh da ky HMAC-SHA256 xuong ESP32 va (tuy chon) cho ACK theo command_id."""
         if self._client is None:
             return False
         if not self._connected.is_set():
@@ -211,24 +276,41 @@ class MQTTManager:
             if not self._connected.wait(timeout=2.5):
                 return False
 
+        should_wait = MQTT_REQUIRE_ACK if wait_ack is None else wait_ack
         topic = f"{MQTT_TOPIC_PREFIX}/locker/{locker_id}/command"
-        iso_ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        command_id = uuid.uuid4().hex[:12]
+        timestamp = int(time.time())
         payload = {
             "locker_id": locker_id,
             "action": command,
             "command": command,
+            "command_id": command_id,
             "user_type": user_type,
             "reason": reason,
             "session_id": session_id,
-            "timestamp": iso_ts,
+            "timestamp": timestamp,
+            "hmac": sign_command(locker_id, command, command_id, timestamp),
         }
+        event: Optional[threading.Event] = None
+        if should_wait:
+            event = threading.Event()
+            with self._ack_lock:
+                self._ack_events[command_id] = event
         try:
             info = self._client.publish(topic, json.dumps(payload), qos=1)
             info.wait_for_publish(timeout=3.0)
-            return info.is_published()
+            if not info.is_published():
+                return False
+            if event is not None:
+                return event.wait(timeout=MQTT_ACK_TIMEOUT_SECONDS)
+            return True
         except Exception as exc:
             logger.error("Gui lenh MQTT that bai (%s): %s", topic, exc)
             return False
+        finally:
+            if should_wait:
+                with self._ack_lock:
+                    self._ack_events.pop(command_id, None)
 
 
 mqtt_manager = MQTTManager()
