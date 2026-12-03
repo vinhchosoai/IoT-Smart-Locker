@@ -28,7 +28,7 @@ def _to_locker_read(db: Session, locker: Locker) -> LockerRead:
         db.query(LockerSession)
         .filter(
             LockerSession.locker_id == locker.id,
-            LockerSession.status == "ACTIVE",
+            LockerSession.status.in_(("ACTIVE", "PENDING_PICKUP")),
         )
         .order_by(LockerSession.id.desc())
         .first()
@@ -50,6 +50,7 @@ def _to_locker_read(db: Session, locker: Locker) -> LockerRead:
 @router.get("", response_model=List[LockerRead])
 def list_lockers(db: Session = Depends(get_db)):
     mqtt_manager.refresh_online_states(db)
+    locker_service.cleanup_session_states(db)
     locker_service.refresh_support_requests(db)
     lockers = db.query(Locker).order_by(Locker.locker_number.asc(), Locker.id.asc()).all()
     return [_to_locker_read(db, lk) for lk in lockers]
@@ -118,7 +119,10 @@ def update_locker(
 
     active_sess = (
         db.query(LockerSession)
-        .filter(LockerSession.locker_id == locker.id, LockerSession.status == "ACTIVE")
+        .filter(
+            LockerSession.locker_id == locker.id,
+            LockerSession.status.in_(("ACTIVE", "PENDING_PICKUP")),
+        )
         .first()
     )
     if (
@@ -128,7 +132,7 @@ def update_locker(
     ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Tu dang co phien gui do ACTIVE. Vui long su dung Mo khan cap de ket thuc phien truoc.",
+            detail="Tu dang co phien gui do (ACTIVE / PENDING_PICKUP). Vui long su dung Mo khan cap de ket thuc phien truoc.",
         )
 
     changes = []
@@ -196,13 +200,16 @@ def delete_locker(
 
     active_sess = (
         db.query(LockerSession)
-        .filter(LockerSession.locker_id == locker.id, LockerSession.status == "ACTIVE")
+        .filter(
+            LockerSession.locker_id == locker.id,
+            LockerSession.status.in_(("ACTIVE", "PENDING_PICKUP")),
+        )
         .first()
     )
     if locker.status == "OCCUPIED" or active_sess is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Khong the xoa tu dang co do gui (OCCUPIED / ACTIVE session).",
+            detail="Khong the xoa tu dang co do gui (OCCUPIED / ACTIVE / PENDING_PICKUP session).",
         )
 
     label = locker.label

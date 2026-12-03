@@ -78,7 +78,7 @@
     - Trong `emergency_open_locker()`: đóng cả phiên `ACTIVE` lẫn `PENDING_PICKUP` sang `COMPLETED`, gọi `_purge_biometric_data()` ngay lập tức và trả tủ về `AVAILABLE`.
   - **Verify:** Chạy `& "d:\school\IoT\test2\.venv\Scripts\python.exe" -c "from backend.app.services import locker_service; print('Service OK')"` không báo lỗi.
 
-- [ ] **Task 3.2:** Chuẩn hóa REST Endpoints theo RFC 9110, bổ sung Rate Limiter và khóa `X-Kiosk-Key`
+- [x] **Task 3.2:** Chuẩn hóa REST Endpoints theo RFC 9110, bổ sung Rate Limiter và khóa `X-Kiosk-Key`
   - **Target files:** [lockers.py](file:///d:/school/IoT/test2/backend/app/routers/lockers.py), [kiosk.py](file:///d:/school/IoT/test2/backend/app/routers/kiosk.py)
   - **Reference only:** [locker_service.py](file:///d:/school/IoT/test2/backend/app/services/locker_service.py), [auth.py](file:///d:/school/IoT/test2/backend/app/auth.py), [schemas.py](file:///d:/school/IoT/test2/backend/app/schemas.py) (chỉ đọc interface, không sửa)
   - **Spec:**
