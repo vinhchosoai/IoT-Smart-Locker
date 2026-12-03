@@ -49,6 +49,18 @@ if (-not $listening) {
 Write-Host "[INFO] Kiem tra model ONNX YuNet & SFace..."
 & $PythonExe (Join-Path $ProjectRoot "backend\download_models.py")
 
+Write-Host "[INFO] Kiem tra xac thuc ket noi MySQL theo DATABASE_URL trong .env..."
+$AuthCheck = "from sqlalchemy import create_engine, text; from sqlalchemy.engine import make_url; from backend.app.config import DATABASE_URL; u = make_url(DATABASE_URL); u = u.set(database='') if u.drivername.startswith('mysql') else u; e = create_engine(u); c = e.connect(); c.execute(text('SELECT 1')); c.close()"
+Push-Location $ProjectRoot
+& $PythonExe -c $AuthCheck 2>$null
+$authExit = $LASTEXITCODE
+Pop-Location
+if ($authExit -ne 0) {
+    Write-Host "[LOI] Khong dang nhap duoc CSDL bang DATABASE_URL trong .env (sai user/mat khau hoac server chua san sang)."
+    exit 1
+}
+Write-Host "[OK] Xac thuc CSDL thanh cong."
+
 Write-Host "[INFO] Khoi tao CSDL va du lieu mau..."
 & $PythonExe (Join-Path $ProjectRoot "backend\seed.py")
 
@@ -58,11 +70,9 @@ Start-Process -FilePath $PythonExe -ArgumentList "-m uvicorn backend.app.main:ap
 
 Write-Host "[INFO] Khoi chay Kiosk Streamlit (http://127.0.0.1:8501)..."
 Start-Process -FilePath $PythonExe -ArgumentList "-m streamlit run kiosk/app.py --server.port 8501" -WorkingDirectory $ProjectRoot
-Start-Process -FilePath $PythonExe -ArgumentList "-m streamlit run kiosk/app.py --server.port 8501 --server.headless true" -WorkingDirectory $ProjectRoot
 
 Write-Host "[INFO] Khoi chay Dashboard Streamlit (http://127.0.0.1:8502)..."
 Start-Process -FilePath $PythonExe -ArgumentList "-m streamlit run dashboard/app.py --server.port 8502" -WorkingDirectory $ProjectRoot
-Start-Process -FilePath $PythonExe -ArgumentList "-m streamlit run dashboard/app.py --server.port 8502 --server.headless true" -WorkingDirectory $ProjectRoot
 
 Write-Host "[OK] He thong da duoc khoi chay:"
 Write-Host " - Backend API Docs: http://127.0.0.1:8000/docs"

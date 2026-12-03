@@ -86,7 +86,7 @@
     - Trong `kiosk.py`: cài đặt `SlidingWindowRateLimiter` theo IP (`KIOSK_RATE_LIMIT_PER_MINUTE`, vượt ngưỡng trả `429 Too Many Requests`, có hàm `reset()` phục vụ test) và dependency kiểm tra header `X-Kiosk-Key` (`401 Unauthorized` nếu `KIOSK_API_KEY` được cấu hình mà header sai/thiếu).
   - **Verify:** Chạy kiểm tra khởi tạo FastAPI app `& "d:\school\IoT\test2\.venv\Scripts\python.exe" -c "from backend.app.main import app; print(len(app.routes))"` không báo lỗi.
 
-- [ ] **Task 3.3:** Đồng bộ giao diện Kiosk/Dashboard với trạng thái `PENDING_PICKUP` và sửa lỗi mở trùng tiến trình trong `start_all.ps1`
+- [x] **Task 3.3:** Đồng bộ giao diện Kiosk/Dashboard với trạng thái `PENDING_PICKUP` và sửa lỗi mở trùng tiến trình trong `start_all.ps1`
   - **Target files:** [app.py](file:///d:/school/IoT/test2/kiosk/app.py), [app.py](file:///d:/school/IoT/test2/dashboard/app.py), [start_all.ps1](file:///d:/school/IoT/test2/start_all.ps1)
   - **Reference only:** [.env](file:///d:/school/IoT/test2/.env) (chỉ đọc tên biến môi trường, không sửa)
   - **Spec:**

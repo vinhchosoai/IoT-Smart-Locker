@@ -263,9 +263,19 @@ def render_locker_system() -> None:
 
                             active_sess = locker.get("active_session")
                             if active_sess:
-                                st.info(
-                                    f"Phiên gửi đang hoạt động: #{active_sess['id']} | Bắt đầu: {active_sess['check_in_at']}"
+                                sess_status = active_sess.get("status", "ACTIVE")
+                                door_flag = "DA MO" if active_sess.get("door_opened") else "CHUA MO"
+                                msg = (
+                                    f"Phiên #{active_sess['id']} [{sess_status}] | "
+                                    f"Cửa vật lý: {door_flag} | Bắt đầu: {active_sess['check_in_at']}"
                                 )
+                                if sess_status == "PENDING_PICKUP":
+                                    msg += (
+                                        f" | Hạn nhận đồ: {active_sess.get('pickup_expires_at') or 'N/A'}"
+                                    )
+                                    st.warning("PENDING_PICKUP: " + msg)
+                                else:
+                                    st.info(msg)
 
                             with st.expander(f"Mở khẩn cấp {locker['label']}"):
                                 reason = st.text_input(

@@ -11,6 +11,12 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SAMPLES_DIR = PROJECT_ROOT / "backend" / "tests" / "samples"
 load_dotenv(PROJECT_ROOT / ".env")
 BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000").rstrip("/")
+KIOSK_API_KEY = os.getenv("KIOSK_API_KEY", "")
+
+
+def kiosk_headers() -> dict:
+    """Gui kem X-Kiosk-Key neu duoc cau hinh trong .env."""
+    return {"X-Kiosk-Key": KIOSK_API_KEY} if KIOSK_API_KEY else {}
 
 
 st.set_page_config(
@@ -47,7 +53,7 @@ st.markdown(
 
 def fetch_lockers() -> list[dict]:
     try:
-        resp = requests.get(f"{BACKEND_URL}/api/lockers", timeout=5)
+        resp = requests.get(f"{BACKEND_URL}/api/lockers", headers=kiosk_headers(), timeout=5)
         if resp.status_code == 200:
             return resp.json()
     except requests.RequestException:
@@ -130,6 +136,7 @@ if st.button(button_label, type="primary", use_container_width=True):
                 resp = requests.post(
                     f"{BACKEND_URL}{endpoint}",
                     files=files,
+                    headers=kiosk_headers(),
                     timeout=15,
                 )
                 data = resp.json()
@@ -138,7 +145,10 @@ if st.button(button_label, type="primary", use_container_width=True):
                     action_text = (
                         "Khóa điện từ đã mở. Vui lòng cất đồ và đóng kín cửa."
                         if mode == "Gửi đồ (Check-in)"
-                        else "Xác thực khớp khuôn mặt. Vui lòng lấy đồ và đóng kín cửa."
+                        else (
+                            "Xác thực khớp khuôn mặt. Chốt mở trong 5 giây, vui lòng kéo cửa lấy đồ "
+                            "rồi đóng kín cửa."
+                        )
                     )
                     st.markdown(
                         f'<div class="locker-call">VUI LÒNG ĐẾN {locker_label.upper()}<br/>{action_text}</div>',
@@ -151,9 +161,15 @@ if st.button(button_label, type="primary", use_container_width=True):
                         "Giờ gửi": data.get("check_in_at"),
                         "Thời gian xử lý AI (ms)": data.get("processing_time_ms"),
                     }
-                    if "check_out_at" in data:
-                        details["Giờ lấy"] = data.get("check_out_at")
+                    if "pickup_status" in data:
+                        details["Trạng thái nhận đồ"] = data.get("pickup_status")
+                        details["Hạn quét lại (UTC)"] = data.get("pickup_expires_at")
                         details["Cosine Distance"] = data.get("distance")
+                        st.info(
+                            "Trạng thái PENDING_PICKUP: chốt tủ mở 5 giây. Nếu chốt đóng lại trước khi "
+                            "bạn kéo cửa, hãy quét lại khuôn mặt trong vòng 60 giây để mở chốt lần nữa. "
+                            "Phiên chỉ hoàn tất khi cửa được mở rồi đóng lại."
+                        )
                     st.json(details)
                 else:
                     st.error(data.get("detail", f"Yêu cầu thất bại (HTTP {resp.status_code})."))
@@ -180,6 +196,7 @@ with st.form("call_staff_form", clear_on_submit=True):
             resp = requests.post(
                 f"{BACKEND_URL}/api/kiosk/call-staff",
                 json={"locker_id": locker_id_val, "note": support_note},
+                headers=kiosk_headers(),
                 timeout=5,
             )
             if resp.status_code == 200:
