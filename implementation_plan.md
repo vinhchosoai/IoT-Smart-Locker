@@ -53,7 +53,7 @@
     - Trong `handle_status_payload()`: giải phóng `Event` khi nhận `ack_command_id`; cập nhật `session.door_opened = True` khi `door_state == "OPEN"`; khi phiên đang `PENDING_PICKUP` có `door_opened == True` và chuyển sang `door_state == "CLOSED"`, tự động chốt `COMPLETED`, xóa ngay file `.jpg` + làm rỗng `face_embedding = []`, ghi `biometric_purged_at`, trả `locker.status = "AVAILABLE"` và ghi `ActionLog("PICKUP_COMPLETED")`.
   - **Verify:** Chạy `& "d:\school\IoT\test2\.venv\Scripts\python.exe" -m pytest backend/tests/test_smart_locker.py -k "test_tc07" -v` pass 100%.
 
-- [ ] **Task 2.3:** Nâng cấp Firmware ESP32 & Sơ đồ mạch Wokwi lên 2 ngăn tủ độc lập kèm xác thực HMAC và khử lặp QoS 1
+- [x] **Task 2.3:** Nâng cấp Firmware ESP32 & Sơ đồ mạch Wokwi lên 2 ngăn tủ độc lập kèm xác thực HMAC và khử lặp QoS 1
   - **Target files:** [main.cpp](file:///d:/school/IoT/test2/firmware/src/main.cpp), [sketch.ino](file:///d:/school/IoT/test2/firmware/sketch.ino), [diagram.json](file:///d:/school/IoT/test2/firmware/diagram.json)
   - **Reference only:** [platformio.ini](file:///d:/school/IoT/test2/firmware/platformio.ini), [wokwi.toml](file:///d:/school/IoT/test2/firmware/wokwi.toml) (chỉ đọc cấu hình build/simulator, không sửa)
   - **Spec:**
