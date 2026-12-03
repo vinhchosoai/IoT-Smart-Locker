@@ -1,0 +1,207 @@
+{
+  "generated_at_utc": "2026-12-03T18:22:16Z",
+  "sample_size_latency": 100,
+  "warmup_runs_excluded": 3,
+  "std_definition": "sample standard deviation (ddof=1)",
+  "notes": [
+    "Latency of kiosk endpoints is measured end-to-end through FastAPI TestClient with the real YuNet+SFace+CLAHE pipeline and a SQLite temp DB; MQTT publish is mocked there.",
+    "MQTT Publish + ACK Loopback is an in-process loopback (HMAC signing + ACK Event wait), not a network round trip to a broker."
+  ],
+  "latency_ms": {
+    "ai_yunet_sface_clahe": {
+      "n": 100,
+      "min_ms": 10.506,
+      "mean_ms": 12.505,
+      "std_ms": 0.952,
+      "p50_ms": 12.341,
+      "p95_ms": 14.663,
+      "p99_ms": 15.011,
+      "max_ms": 15.406
+    },
+    "post_kiosk_deposit": {
+      "n": 100,
+      "min_ms": 25.474,
+      "mean_ms": 34.101,
+      "std_ms": 7.722,
+      "p50_ms": 31.524,
+      "p95_ms": 48.958,
+      "p99_ms": 56.908,
+      "max_ms": 61.619
+    },
+    "post_kiosk_retrieve": {
+      "n": 100,
+      "min_ms": 21.559,
+      "mean_ms": 30.048,
+      "std_ms": 6.191,
+      "p50_ms": 27.691,
+      "p95_ms": 42.078,
+      "p99_ms": 47.61,
+      "max_ms": 49.409
+    },
+    "get_lockers": {
+      "n": 100,
+      "min_ms": 4.48,
+      "mean_ms": 5.247,
+      "std_ms": 0.518,
+      "p50_ms": 5.101,
+      "p95_ms": 6.41,
+      "p99_ms": 6.842,
+      "max_ms": 7.186
+    },
+    "mqtt_publish_ack_loopback": {
+      "n": 100,
+      "min_ms": 0.493,
+      "mean_ms": 1.176,
+      "std_ms": 0.491,
+      "p50_ms": 1.098,
+      "p95_ms": 1.917,
+      "p99_ms": 2.829,
+      "max_ms": 3.059
+    }
+  },
+  "open_set_verification": {
+    "dataset": "LFW funneled (cache scikit-learn)",
+    "seed": 20260604,
+    "identities": {
+      "calibration": 100,
+      "blind_test": 100,
+      "overlap": 0
+    },
+    "embedding_extraction": {
+      "calibration": {
+        "images_total": 300,
+        "images_rejected": 0
+      },
+      "blind_test": {
+        "images_total": 300,
+        "images_rejected": 0
+      }
+    },
+    "calibration": {
+      "genuine_pairs": 300,
+      "impostor_pairs": 4000,
+      "eer": 0.0107,
+      "eer_threshold": 0.7,
+      "far1_threshold": 0.694
+    },
+    "blind_test_1to1": {
+      "genuine_pairs": 300,
+      "impostor_pairs": 4000,
+      "auc": 0.9993,
+      "eer": 0.0101,
+      "eer_threshold": 0.697,
+      "tar_at_far_1pct_oracle": 0.99,
+      "at_calibrated_eer_threshold": {
+        "threshold": 0.7,
+        "TAR": 0.99,
+        "FAR": 0.012,
+        "FRR": 0.01
+      },
+      "at_calibrated_far1_threshold": {
+        "threshold": 0.694,
+        "TAR": 0.99,
+        "FAR": 0.0075,
+        "FRR": 0.01
+      },
+      "at_operational_threshold": {
+        "threshold": 0.45,
+        "TAR": 0.8133,
+        "FAR": 0.0,
+        "FRR": 0.1867
+      }
+    },
+    "blind_test_1toN_locker_simulation": {
+      "at_calibrated_eer_threshold": {
+        "gallery_size": 10,
+        "trials_per_class": 500,
+        "threshold": 0.7,
+        "genuine_rank1_correct_rate": 0.99,
+        "genuine_false_reject_rate": 0.008,
+        "genuine_wrong_person_rate": 0.002,
+        "impostor_false_accept_rate": 0.114
+      },
+      "at_calibrated_far1_threshold": {
+        "gallery_size": 10,
+        "trials_per_class": 500,
+        "threshold": 0.694,
+        "genuine_rank1_correct_rate": 0.99,
+        "genuine_false_reject_rate": 0.008,
+        "genuine_wrong_person_rate": 0.002,
+        "impostor_false_accept_rate": 0.1
+      },
+      "at_operational_threshold": {
+        "gallery_size": 10,
+        "trials_per_class": 500,
+        "threshold": 0.45,
+        "genuine_rank1_correct_rate": 0.82,
+        "genuine_false_reject_rate": 0.18,
+        "genuine_wrong_person_rate": 0.0,
+        "impostor_false_accept_rate": 0.0
+      }
+    },
+    "dim_condition": {
+      "alpha": 0.45,
+      "beta": 8
+    },
+    "clahe_comparison_dim_images": {
+      "without_clahe": {
+        "genuine_pairs": 282,
+        "impostor_pairs": 4000,
+        "auc": 0.9969,
+        "eer": 0.007,
+        "eer_threshold": 0.711,
+        "tar_at_far_1pct_oracle": 0.9929,
+        "at_calibrated_eer_threshold": {
+          "threshold": 0.7,
+          "TAR": 0.9929,
+          "FAR": 0.0047,
+          "FRR": 0.0071
+        },
+        "at_calibrated_far1_threshold": {
+          "threshold": 0.694,
+          "TAR": 0.9929,
+          "FAR": 0.0032,
+          "FRR": 0.0071
+        },
+        "at_operational_threshold": {
+          "threshold": 0.45,
+          "TAR": 0.8404,
+          "FAR": 0.0,
+          "FRR": 0.1596
+        },
+        "images_total": 300,
+        "images_rejected": 10
+      },
+      "with_clahe": {
+        "genuine_pairs": 282,
+        "impostor_pairs": 4000,
+        "auc": 0.9986,
+        "eer": 0.0075,
+        "eer_threshold": 0.672,
+        "tar_at_far_1pct_oracle": 0.9929,
+        "at_calibrated_eer_threshold": {
+          "threshold": 0.7,
+          "TAR": 0.9929,
+          "FAR": 0.0155,
+          "FRR": 0.0071
+        },
+        "at_calibrated_far1_threshold": {
+          "threshold": 0.694,
+          "TAR": 0.9929,
+          "FAR": 0.0132,
+          "FRR": 0.0071
+        },
+        "at_operational_threshold": {
+          "threshold": 0.45,
+          "TAR": 0.8156,
+          "FAR": 0.0,
+          "FRR": 0.1844
+        },
+        "images_total": 300,
+        "images_rejected": 10
+      }
+    }
+  },
+  "operational_distance_threshold": 0.45,
+  "runtime_seconds": 27.5
+}

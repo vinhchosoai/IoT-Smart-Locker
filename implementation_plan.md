@@ -107,7 +107,7 @@
     - Bổ sung 6 bài test chuyên sâu: (1) 10 luồng đồng thời gửi đồ tranh 2 ngăn tủ trống (`2x 200`, `8x 503`, không cấp trùng tủ); (2) Nhận đồ 2 pha (`PENDING_PICKUP` giữ `OCCUPIED` -> quét mở lại chốt trong 60s -> MQTT `OPEN -> CLOSED` -> `COMPLETED` + xóa sạch file `.jpg` và `face_embedding == []`); (3) Tự hủy "tủ ma" sau 90s không mở cửa (`CANCELLED`); (4) `MQTT_REQUIRE_ACK=True` timeout trả `503` và rollback DB, có `ack_command_id` trả `200`; (5) Rate limit `429` và `X-Kiosk-Key` `401`; (6) `CLAHE` nhận diện thành công ảnh khuôn mặt bị giảm sáng/tương phản.
   - **Verify:** Chạy `& "d:\school\IoT\test2\.venv\Scripts\python.exe" -m pytest backend/tests/test_smart_locker.py -v` pass 100%.
 
-- [ ] **Task 4.2:** Xây dựng và chạy kịch bản benchmark thống kê (`n = 100`) kết hợp đánh giá Open-Set Face Verification
+- [x] **Task 4.2:** Xây dựng và chạy kịch bản benchmark thống kê (`n = 100`) kết hợp đánh giá Open-Set Face Verification
   - **Target files:** [benchmark_openset_iot.py](file:///d:/school/IoT/test2/backend/tests/benchmark_openset_iot.py)
   - **Reference only:** [face.py](file:///d:/school/IoT/test2/backend/app/face.py), [main.py](file:///d:/school/IoT/test2/backend/app/main.py) (chỉ đọc để đo đạc thực nghiệm, không sửa)
   - **Spec:**
