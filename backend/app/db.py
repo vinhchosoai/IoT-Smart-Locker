@@ -137,6 +137,12 @@ def _sync_mysql_sessions_schema() -> None:
             conn.execute(
                 text("ALTER TABLE sessions ADD COLUMN door_opened TINYINT(1) NOT NULL DEFAULT 0")
             )
+        if "pickup_door_opened" not in columns:
+            conn.execute(
+                text(
+                    "ALTER TABLE sessions ADD COLUMN pickup_door_opened TINYINT(1) NOT NULL DEFAULT 0"
+                )
+            )
         if "pickup_expires_at" not in columns:
             conn.execute(text("ALTER TABLE sessions ADD COLUMN pickup_expires_at DATETIME NULL"))
         if "biometric_purged_at" not in columns:
@@ -157,6 +163,50 @@ def _sync_mysql_sessions_schema() -> None:
                 conn.commit()
 
 
+def _sync_sqlite_sessions_schema() -> None:
+    """Bo sung cot moi va index cho bang sessions/lockers tren file SQLite cu neu da ton tai."""
+    if not DATABASE_URL.startswith("sqlite"):
+        return
+    inspector = inspect(engine)
+    with engine.connect() as conn:
+        if inspector.has_table("sessions"):
+            columns = {col["name"] for col in inspector.get_columns("sessions")}
+            index_names = {idx["name"] for idx in inspector.get_indexes("sessions")}
+            if "door_opened" not in columns:
+                conn.execute(
+                    text("ALTER TABLE sessions ADD COLUMN door_opened BOOLEAN NOT NULL DEFAULT 0")
+                )
+            if "pickup_door_opened" not in columns:
+                conn.execute(
+                    text(
+                        "ALTER TABLE sessions ADD COLUMN pickup_door_opened BOOLEAN NOT NULL DEFAULT 0"
+                    )
+                )
+            if "pickup_expires_at" not in columns:
+                conn.execute(text("ALTER TABLE sessions ADD COLUMN pickup_expires_at DATETIME NULL"))
+            if "biometric_purged_at" not in columns:
+                conn.execute(
+                    text("ALTER TABLE sessions ADD COLUMN biometric_purged_at DATETIME NULL")
+                )
+            if "ix_sessions_locker_status" not in index_names:
+                conn.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_sessions_locker_status "
+                        "ON sessions (locker_id, status)"
+                    )
+                )
+        if inspector.has_table("lockers"):
+            locker_indexes = {idx["name"] for idx in inspector.get_indexes("lockers")}
+            if "ix_lockers_status_online" not in locker_indexes:
+                conn.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_lockers_status_online "
+                        "ON lockers (status, online)"
+                    )
+                )
+        conn.commit()
+
+
 def init_db() -> None:
     """Khoi tao database (neu dung MySQL), tao bang va dong bo schema."""
     ensure_mysql_database_exists(DATABASE_URL)
@@ -165,3 +215,4 @@ def init_db() -> None:
     Base.metadata.create_all(bind=engine)
     _sync_mysql_lockers_schema()
     _sync_mysql_sessions_schema()
+    _sync_sqlite_sessions_schema()

@@ -57,3 +57,7 @@ firmware/.clangd
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# --- Tai lieu & Ket qua benchmark cuc bo ---
+/docs/
+/diagrams/

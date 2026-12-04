@@ -107,6 +107,7 @@ class LockerSession(Base):
     )
     note: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     door_opened: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    pickup_door_opened: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     pickup_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     biometric_purged_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 

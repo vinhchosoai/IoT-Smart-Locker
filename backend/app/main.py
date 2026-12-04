@@ -1,6 +1,7 @@
 """Entrypoint ung dung FastAPI cho he thong IoT Smart Locker."""
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 import logging
 
 from fastapi import Depends, FastAPI
@@ -8,22 +9,61 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from .db import get_db, init_db
+from .db import SessionLocal, get_db, init_db
 from .mqtt_client import mqtt_manager
 from .routers import auth, kiosk, lockers, logs, users
+from .services import locker_service
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
+logger = logging.getLogger(__name__)
+
+HOUSEKEEPING_INTERVAL_SECONDS = 5.0
+
+
+def run_housekeeping_tick() -> None:
+    """Chay mot chu ky don dep nen: quet tu offline, het han nhan do, thu hoi tu ma."""
+    db = SessionLocal()
+    try:
+        mqtt_manager.refresh_online_states(db)
+        locker_service.cleanup_session_states(db)
+        locker_service.refresh_support_requests(db)
+    finally:
+        db.close()
+
+
+async def _housekeeping_loop(
+    stop_event: asyncio.Event,
+    interval_seconds: float = HOUSEKEEPING_INTERVAL_SECONDS,
+) -> None:
+    """Vong lap nen dinh ky moi 5 giay dong bo trang thai tu va phien."""
+    while not stop_event.is_set():
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
+            break
+        except asyncio.TimeoutError:
+            pass
+        try:
+            await asyncio.to_thread(run_housekeeping_tick)
+        except Exception as exc:
+            logger.warning("Loi trong background housekeeping tick: %s", exc)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     mqtt_manager.start()
-    yield
-    mqtt_manager.stop()
+    stop_event = asyncio.Event()
+    housekeeping_task = asyncio.create_task(_housekeeping_loop(stop_event))
+    try:
+        yield
+    finally:
+        stop_event.set()
+        with suppress(asyncio.CancelledError):
+            await housekeeping_task
+        mqtt_manager.stop()
 
 
 app = FastAPI(

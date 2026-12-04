@@ -30,8 +30,9 @@ _model_lock = threading.Lock()
 _detector = None
 _yolov5_net = None
 _recognizer = None
-CLAHE_MEAN_L_THRESHOLD = 110.0
-CLAHE_STD_L_THRESHOLD = 42.0
+CLAHE_MEAN_L_THRESHOLD = 75.0
+CLAHE_STD_L_THRESHOLD = 30.0
+CLAHE_CLIP_LIMIT = 1.5
 _face_processing_times_ms: Deque[float] = deque(maxlen=200)
 
 
@@ -92,8 +93,8 @@ def _get_models():
     return _detector, _recognizer
 
 
-def check_liveness(bgr_img: np.ndarray) -> bool:
-    """Kiem tra chat luong khung hinh va chong anh rong/toi/mo phang co ban (Class Diagram checkLiveness)."""
+def check_image_quality(bgr_img: np.ndarray) -> bool:
+    """Kiem tra chat luong khung hinh (do sang trung binh va do net Laplacian, khong phai Anti-Spoofing)."""
     gray = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2GRAY)
     mean_brightness = float(gray.mean())
     if mean_brightness < 15.0:
@@ -109,15 +110,19 @@ def check_liveness(bgr_img: np.ndarray) -> bool:
     return True
 
 
+# Alias tuong thich nguoc voi ten ham cu
+check_liveness = check_image_quality
+
+
 def apply_clahe_lighting(bgr_img: np.ndarray) -> np.ndarray:
-    """Can bang sang cuc bo CLAHE tren kenh L (LAB) khi anh thieu sang hoac thieu tuong phan."""
+    """Can bang sang cuc bo CLAHE tren kenh L (LAB) khi anh thuc su thieu sang hoac thieu tuong phan."""
     lab = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2LAB)
     l_chan, a_chan, b_chan = cv2.split(lab)
     mean_l = float(l_chan.mean())
     std_l = float(l_chan.std())
     if mean_l >= CLAHE_MEAN_L_THRESHOLD and std_l >= CLAHE_STD_L_THRESHOLD:
         return bgr_img
-    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    clahe = cv2.createCLAHE(clipLimit=CLAHE_CLIP_LIMIT, tileGridSize=(8, 8))
     l_eq = clahe.apply(l_chan)
     return cv2.cvtColor(cv2.merge((l_eq, a_chan, b_chan)), cv2.COLOR_LAB2BGR)
 
@@ -170,7 +175,7 @@ def extract_embedding_with_timing(image_bytes: bytes) -> Tuple[List[float], floa
     if h < 64 or w < 64:
         raise FaceProcessingError("Kich thuoc anh qua nho de nhan dien khuon mat.")
 
-    check_liveness(bgr_img)
+    check_image_quality(bgr_img)
     bgr_img = apply_clahe_lighting(bgr_img)
     detector, recognizer = _get_models()
 
@@ -298,8 +303,12 @@ class FaceRecognitionService:
         self.modelName = model_name or get_active_detector_name()
         self.distanceThreshold = distance_threshold
 
+    def checkImageQuality(self, bgr_frame: np.ndarray) -> bool:
+        return check_image_quality(bgr_frame)
+
     def checkLiveness(self, bgr_frame: np.ndarray) -> bool:
-        return check_liveness(bgr_frame)
+        """Alias tuong thich nguoc cho checkImageQuality (loc do sang/do net)."""
+        return check_image_quality(bgr_frame)
 
     def extractEmbedding(self, image_bytes: bytes) -> List[float]:
         return extract_embedding(image_bytes)

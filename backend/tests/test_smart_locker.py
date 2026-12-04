@@ -23,15 +23,16 @@ from backend.app.face import (
     FaceProcessingError,
     _get_models,
     apply_clahe_lighting,
+    check_image_quality,
     cosine_distance,
     extract_embedding,
     face_service,
     find_best_match,
     remove_face_image,
 )
-from backend.app.main import app
+from backend.app.main import app, run_housekeeping_tick
 from backend.app.models import ActionLog, Locker, LockerSession, User
-from backend.app.mqtt_client import mqtt_manager, sign_command
+from backend.app.mqtt_client import mqtt_manager, sign_command, sign_lwt, sign_status
 from backend.app.routers import kiosk as kiosk_router
 from backend.seed import seed_defaults
 
@@ -72,8 +73,11 @@ def client():
 
 
 @pytest.fixture(autouse=True)
-def clean_db_state(client):
+def clean_db_state(client, monkeypatch):
     """Dam bao DB va storage sach truoc va sau moi test case, giu nguyen seed mac dinh."""
+    monkeypatch.setattr("backend.app.routers.kiosk.KIOSK_API_KEY", "")
+    monkeypatch.setattr("backend.app.mqtt_client.MQTT_REQUIRE_ACK", False)
+    monkeypatch.setattr("backend.app.mqtt_client.MQTT_VERIFY_STATUS_HMAC", False)
 
     def _reset():
         db = SessionLocal()
@@ -902,3 +906,129 @@ def test_clahe_recognizes_dimmed_low_contrast_face():
     remove_face_image("PURGED")
     remove_face_image(None)
     remove_face_image("")
+
+    # CODE-07: check_image_quality la ten ham chuan, checkLiveness la alias tuong thich
+    assert check_image_quality(img) is True
+    assert face_service.checkImageQuality(img) is True
+
+
+def test_pending_pickup_timeout_without_door_open_reverts_to_active(client: TestClient):
+    """CODE-01: Het 60s PENDING_PICKUP ma cua chua tung mo -> hoan ve ACTIVE, khong xoa sinh trac hoc."""
+    img_a1 = _load_sample_bytes("person_a_1.jpg")
+    img_a2 = _load_sample_bytes("person_a_2.jpg")
+
+    with patch("backend.app.services.locker_service.mqtt_manager.publish_command", return_value=True):
+        dep = client.post("/api/kiosk/deposit", files={"file": ("a1.jpg", img_a1, "image/jpeg")})
+    assert dep.status_code == 200
+    session_id = dep.json()["session_id"]
+    jpg_path = FACE_STORAGE_DIR / f"{session_id}.jpg"
+    assert jpg_path.exists()
+
+    # Khach da mo va dong cua khi gui do (> 90s truoc)
+    mqtt_manager.handle_status_payload(1, {"locker_id": 1, "door": "OPEN", "lock_state": "UNLOCKED"})
+    mqtt_manager.handle_status_payload(1, {"locker_id": 1, "door": "CLOSED", "lock_state": "LOCKED"})
+
+    with patch("backend.app.services.locker_service.mqtt_manager.publish_command", return_value=True):
+        ret = client.post("/api/kiosk/retrieve", files={"file": ("a2.jpg", img_a2, "image/jpeg")})
+    assert ret.status_code == 200
+    assert ret.json()["pickup_status"] == "PENDING_PICKUP"
+
+    # Gia lap qua 60s nhan do (va > 90s tu check_in) khi cua CHUA mo lai
+    db = SessionLocal()
+    try:
+        sess = db.query(LockerSession).filter(LockerSession.id == session_id).first()
+        sess.check_in_at = utc_now() - timedelta(seconds=120)
+        sess.pickup_expires_at = utc_now() - timedelta(seconds=5)
+        db.commit()
+    finally:
+        db.close()
+
+    lockers = client.get("/api/lockers").json()
+    assert lockers[0]["status"] == "OCCUPIED"
+    assert lockers[0]["active_session"]["status"] == "ACTIVE"
+    assert lockers[0]["active_session"]["pickup_expires_at"] is None
+    assert jpg_path.exists()
+
+    # Khach van co the quet lai khuon mat de lay do thanh cong
+    with patch("backend.app.services.locker_service.mqtt_manager.publish_command", return_value=True):
+        ret_retry = client.post("/api/kiosk/retrieve", files={"file": ("a2.jpg", img_a2, "image/jpeg")})
+    assert ret_retry.status_code == 200
+    assert ret_retry.json()["session_id"] == session_id
+
+
+def test_background_housekeeping_tick_runs_cleanup_and_offline_sweep(client: TestClient):
+    """CODE-03: Background housekeeping tick tu dong thu hoi tu ma va quet offline."""
+    dep = _deposit_dummy(client, EMB_USER_A)
+    assert dep.status_code == 200
+    session_id = dep.json()["session_id"]
+
+    db = SessionLocal()
+    try:
+        sess = db.query(LockerSession).filter(LockerSession.id == session_id).first()
+        sess.check_in_at = utc_now() - timedelta(seconds=95)
+        lk2 = db.query(Locker).filter(Locker.id == 2).first()
+        lk2.last_seen_at = utc_now() - timedelta(seconds=45)
+        db.commit()
+    finally:
+        db.close()
+
+    with patch("backend.app.mqtt_client.mqtt_manager._boot_monotonic", 0.0):
+        run_housekeeping_tick()
+
+    db = SessionLocal()
+    try:
+        sess = db.query(LockerSession).filter(LockerSession.id == session_id).first()
+        lk1 = db.query(Locker).filter(Locker.id == 1).first()
+        lk2 = db.query(Locker).filter(Locker.id == 2).first()
+        assert sess.status == "CANCELLED"
+        assert lk1.status == "AVAILABLE"
+        assert lk2.online is False
+    finally:
+        db.close()
+
+
+def test_status_hmac_verification_and_two_locker_lwt(client: TestClient):
+    """CODE-05: Kiem tra xac thuc HMAC status tu ESP32 va LWT dong bo offline ca 2 ngan tu."""
+    with patch("backend.app.mqtt_client.MQTT_VERIFY_STATUS_HMAC", True):
+        # 1. Thieu / sai HMAC phai bi tu choi
+        mqtt_manager.handle_status_payload(
+            1,
+            {"locker_id": 1, "door": "OPEN", "lock_state": "LOCKED", "alert": "NONE"},
+        )
+        assert client.get("/api/lockers").json()[0]["door_state"] == "CLOSED"
+
+        # 2. Dung HMAC duoc chap nhan
+        ts = 1700000100
+        uptime = 12345
+        sig = sign_status(1, "OPEN", "LOCKED", "NONE", "", ts, uptime)
+        mqtt_manager.handle_status_payload(
+            1,
+            {
+                "locker_id": 1,
+                "online": True,
+                "door": "OPEN",
+                "door_state": "OPEN",
+                "lock_state": "LOCKED",
+                "alert": "NONE",
+                "timestamp": ts,
+                "uptime_ms": uptime,
+                "hmac": sig,
+            },
+        )
+        assert client.get("/api/lockers").json()[0]["door_state"] == "OPEN"
+
+        # 3. LWT 2 ngan tu voi HMAC hop le danh dau ca 2 tu offline
+        lwt_sig = sign_lwt([1, 2], ts, uptime)
+        mqtt_manager.handle_status_payload(
+            1,
+            {
+                "locker_ids": [1, 2],
+                "online": False,
+                "timestamp": ts,
+                "uptime_ms": uptime,
+                "hmac": lwt_sig,
+            },
+        )
+        lockers = client.get("/api/lockers").json()
+        assert lockers[0]["online"] is False
+        assert lockers[1]["online"] is False

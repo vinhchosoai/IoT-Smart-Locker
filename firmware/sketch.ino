@@ -3,21 +3,27 @@
  *   Ngan 1 (LOCKER_ID 1): Relay GPIO 26, Reed GPIO 32
  *   Ngan 2 (LOCKER_ID 2): Relay GPIO 27, Reed GPIO 33
  * LCD 16x2 I2C (GPIO 21, 22): dong 0 = L1, dong 1 = L2. Buzzer GPIO 15.
- * Lenh MQTT duoc xac thuc HMAC-SHA256, khu trung lap QoS 1 va tra ACK.
+ * Lenh MQTT duoc xac thuc HMAC-SHA256 + NTP timestamp freshness (<= 60s),
+ * khu trung lap QoS 1 (ring buffer 32), ky HMAC cho ban tin status va LWT 2 ngan.
  */
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <LiquidCrystal_I2C.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <Wire.h>
+#include <time.h>
 #include "mbedtls/md.h"
 
-// Cau hinh WiFi & MQTT Broker
+// Cau hinh WiFi & MQTT Broker (dat MQTT_USE_TLS=1 de dung TLS port 8883)
+#define MQTT_USE_TLS 0
 const char* WIFI_SSID = "Wokwi-GUEST";
 const char* WIFI_PASSWORD = "";
 const char* MQTT_HOST = "broker.hivemq.com";
-const int MQTT_PORT = 1883;
+const int MQTT_PORT = MQTT_USE_TLS ? 8883 : 1883;
+const char* MQTT_USERNAME = "";
+const char* MQTT_PASSWORD = "";
 const char* MQTT_TOPIC_PREFIX = "iot_smartlocker_2026";
 const char* MQTT_SHARED_SECRET = "iot-smartlocker-hmac-secret-2026";
 
@@ -33,8 +39,10 @@ const unsigned long BEEP_DURATION_MS = 250UL;
 const unsigned long ALARM_TOGGLE_MS = 500UL;
 
 const int CHANNEL_COUNT = 2;
-const int RECENT_ID_COUNT = 16;
+const int RECENT_ID_COUNT = 32;
 const int COMMAND_ID_LEN = 24;
+const long long COMMAND_MAX_AGE_SECONDS = 60LL;
+const time_t NTP_VALID_EPOCH = 1700000000LL;
 
 struct LockerChannel {
   int lockerId;
@@ -57,7 +65,11 @@ LockerChannel channels[CHANNEL_COUNT] = {
 char recentCommandIds[RECENT_ID_COUNT][COMMAND_ID_LEN];
 int recentCommandHead = 0;
 
+#if MQTT_USE_TLS
+WiFiClientSecure wifiClient;
+#else
 WiFiClient wifiClient;
+#endif
 PubSubClient mqttClient(wifiClient);
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 
@@ -156,21 +168,37 @@ void publishStatus(int idx, const char* ackCommandId = nullptr) {
     return;
   }
   const LockerChannel& ch = channels[idx];
+  const char* doorStr = ch.isDoorOpen ? "OPEN" : "CLOSED";
+  const char* lockStr = ch.isUnlocked ? "UNLOCKED" : "LOCKED";
+  const char* alertStr = ch.doorTimeoutAlert ? "DOOR_OPEN_TIMEOUT" : "NONE";
+  const char* ackStr = (ackCommandId != nullptr) ? ackCommandId : "";
+  unsigned long uptimeMs = millis();
+  time_t nowTime = time(nullptr);
+  long long nowTs = (nowTime > 0) ? (long long)nowTime : 0LL;
+
+  char tsBuf[24];
+  snprintf(tsBuf, sizeof(tsBuf), "%lld", nowTs);
+  String statusMsg = String(ch.lockerId) + ":" + doorStr + ":" + lockStr + ":" + alertStr + ":" +
+                     ackStr + ":" + String(tsBuf) + ":" + String(uptimeMs);
+  char statusHmac[65];
+  computeHmacHex(statusMsg, statusHmac);
+
   JsonDocument doc;
   doc["locker_id"] = ch.lockerId;
   doc["online"] = true;
-  const char* doorStr = ch.isDoorOpen ? "OPEN" : "CLOSED";
   doc["door"] = doorStr;
   doc["door_state"] = doorStr;
-  doc["lock_state"] = ch.isUnlocked ? "UNLOCKED" : "LOCKED";
-  doc["alert"] = ch.doorTimeoutAlert ? "DOOR_OPEN_TIMEOUT" : "NONE";
-  doc["uptime_ms"] = millis();
+  doc["lock_state"] = lockStr;
+  doc["alert"] = alertStr;
+  doc["timestamp"] = nowTs;
+  doc["uptime_ms"] = uptimeMs;
   if (ackCommandId != nullptr) {
     doc["ack_command_id"] = ackCommandId;
     doc["ack_status"] = "OK";
   }
+  doc["hmac"] = statusHmac;
 
-  char buffer[320];
+  char buffer[448];
   size_t len = serializeJson(doc, buffer, sizeof(buffer));
   mqttClient.publish(ch.statusTopic.c_str(), (const uint8_t*)buffer, len, false);
 }
@@ -221,12 +249,26 @@ void onMqttMessage(char* topic, byte* payload, unsigned int length) {
     return;
   }
 
-  String message = String(targetId) + ":" + cmd + ":" + commandId + ":" + String((unsigned long)ts);
+  char tsBuf[24];
+  snprintf(tsBuf, sizeof(tsBuf), "%lld", ts);
+  String message = String(targetId) + ":" + cmd + ":" + commandId + ":" + String(tsBuf);
   char expected[65];
   computeHmacHex(message, expected);
   if (!secureEquals(expected, sig, 64)) {
     Serial.printf("[MQTT] Rejected: bad HMAC for locker %d\n", targetId);
     return;
+  }
+
+  time_t nowEpoch = time(nullptr);
+  if (nowEpoch > NTP_VALID_EPOCH) {
+    long long diff = (long long)nowEpoch - ts;
+    if (diff < 0) {
+      diff = -diff;
+    }
+    if (diff > COMMAND_MAX_AGE_SECONDS) {
+      Serial.printf("[MQTT] Rejected: stale/future timestamp for locker %d (diff=%llds)\n", targetId, diff);
+      return;
+    }
   }
 
   if (isDuplicateCommand(commandId)) {
@@ -256,16 +298,43 @@ void ensureConnections() {
   }
   lastReconnectAttempt = now;
 
-  // Mot ket noi MQTT chi co mot LWT: dung kenh dau tien; cac kenh con lai
-  // duoc backend danh dau offline qua OFFLINE_TIMEOUT_SECONDS.
+  // LWT tren topic chung bao offline dong thoi ca 2 ngan tu kem chu ky HMAC
+  unsigned long lwtUptime = millis();
+  time_t lwtTime = time(nullptr);
+  long long lwtTs = (lwtTime > 0) ? (long long)lwtTime : 0LL;
+  char lwtTsBuf[24];
+  snprintf(lwtTsBuf, sizeof(lwtTsBuf), "%lld", lwtTs);
+  String idList = "";
+  for (int i = 0; i < CHANNEL_COUNT; i++) {
+    if (i > 0) idList += ",";
+    idList += String(channels[i].lockerId);
+  }
+  String lwtMsg = "LWT:" + idList + ":false:" + String(lwtTsBuf) + ":" + String(lwtUptime);
+  char lwtHmac[65];
+  computeHmacHex(lwtMsg, lwtHmac);
+
   JsonDocument lwtDoc;
-  lwtDoc["locker_id"] = channels[0].lockerId;
+  JsonArray idsArr = lwtDoc["locker_ids"].to<JsonArray>();
+  for (int i = 0; i < CHANNEL_COUNT; i++) {
+    idsArr.add(channels[i].lockerId);
+  }
   lwtDoc["online"] = false;
-  char lwtBuffer[96];
+  lwtDoc["timestamp"] = lwtTs;
+  lwtDoc["uptime_ms"] = lwtUptime;
+  lwtDoc["hmac"] = lwtHmac;
+  char lwtBuffer[256];
   serializeJson(lwtDoc, lwtBuffer, sizeof(lwtBuffer));
 
-  Serial.printf("[MQTT] Connecting to %s...\n", MQTT_HOST);
-  if (mqttClient.connect(clientId.c_str(), channels[0].statusTopic.c_str(), 1, false, lwtBuffer)) {
+  String lwtTopic = String(MQTT_TOPIC_PREFIX) + "/status";
+  Serial.printf("[MQTT] Connecting to %s:%d...\n", MQTT_HOST, MQTT_PORT);
+  bool connected = false;
+  if (MQTT_USERNAME[0] != '\0') {
+    connected = mqttClient.connect(
+        clientId.c_str(), MQTT_USERNAME, MQTT_PASSWORD, lwtTopic.c_str(), 1, false, lwtBuffer);
+  } else {
+    connected = mqttClient.connect(clientId.c_str(), lwtTopic.c_str(), 1, false, lwtBuffer);
+  }
+  if (connected) {
     Serial.println("[MQTT] Connected.");
     for (int i = 0; i < CHANNEL_COUNT; i++) {
       mqttClient.subscribe(channels[i].commandTopic.c_str(), 1);
@@ -301,12 +370,16 @@ void setup() {
   refreshDisplay();
 
   clientId = "esp32-locker-" + String((uint32_t)ESP.getEfuseMac(), HEX);
+#if MQTT_USE_TLS
+  wifiClient.setInsecure();
+#endif
   mqttClient.setServer(MQTT_HOST, MQTT_PORT);
   mqttClient.setCallback(onMqttMessage);
-  mqttClient.setBufferSize(512);
+  mqttClient.setBufferSize(640);
 
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
   Serial.println("[BOOT] Smart Locker 2-channel firmware started");
 }
 

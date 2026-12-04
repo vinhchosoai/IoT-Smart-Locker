@@ -53,6 +53,7 @@ class ActiveSessionSummary(BaseModel):
     face_image_path: str
     status: str = "ACTIVE"
     door_opened: bool = False
+    pickup_door_opened: bool = False
     pickup_expires_at: Optional[datetime] = None
 
     model_config = {"from_attributes": True}

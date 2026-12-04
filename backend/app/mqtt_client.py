@@ -21,9 +21,14 @@ from .config import (
     MQTT_ACK_TIMEOUT_SECONDS,
     MQTT_BROKER_HOST,
     MQTT_BROKER_PORT,
+    MQTT_PASSWORD,
     MQTT_REQUIRE_ACK,
     MQTT_SHARED_SECRET,
+    MQTT_TLS_CA_CERTS,
     MQTT_TOPIC_PREFIX,
+    MQTT_USE_TLS,
+    MQTT_USERNAME,
+    MQTT_VERIFY_STATUS_HMAC,
     OFFLINE_TIMEOUT_SECONDS,
 )
 from .db import SessionLocal, utc_now
@@ -35,6 +40,34 @@ logger = logging.getLogger(__name__)
 def sign_command(locker_id: int, command: str, command_id: str, timestamp: int) -> str:
     """Tinh chu ky HMAC-SHA256 (hex) tren chuoi locker_id:command:command_id:timestamp."""
     message = f"{locker_id}:{command}:{command_id}:{timestamp}"
+    return hmac.new(
+        MQTT_SHARED_SECRET.encode("utf-8"), message.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+
+
+def sign_status(
+    locker_id: int,
+    door_state: str,
+    lock_state: str,
+    alert: str,
+    ack_command_id: str,
+    timestamp: int,
+    uptime_ms: int,
+) -> str:
+    """Tinh chu ky HMAC-SHA256 (hex) cho ban tin status chieu ESP32 -> Backend."""
+    message = (
+        f"{locker_id}:{door_state}:{lock_state}:{alert}:"
+        f"{ack_command_id}:{timestamp}:{uptime_ms}"
+    )
+    return hmac.new(
+        MQTT_SHARED_SECRET.encode("utf-8"), message.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+
+
+def sign_lwt(locker_ids: list[int], timestamp: int, uptime_ms: int) -> str:
+    """Tinh chu ky HMAC-SHA256 (hex) cho ban tin LWT da ngan tu."""
+    joined = ",".join(str(x) for x in locker_ids)
+    message = f"LWT:{joined}:false:{timestamp}:{uptime_ms}"
     return hmac.new(
         MQTT_SHARED_SECRET.encode("utf-8"), message.encode("utf-8"), hashlib.sha256
     ).hexdigest()
@@ -70,6 +103,10 @@ class MQTTManager:
             self._client.on_connect = self._on_connect
             self._client.on_disconnect = self._on_disconnect
             self._client.on_message = self._on_message
+            if MQTT_USERNAME:
+                self._client.username_pw_set(MQTT_USERNAME, MQTT_PASSWORD or None)
+            if MQTT_USE_TLS:
+                self._client.tls_set(ca_certs=MQTT_TLS_CA_CERTS or None)
             try:
                 self._client.connect_async(
                     MQTT_BROKER_HOST, MQTT_BROKER_PORT, keepalive=60
@@ -117,10 +154,25 @@ class MQTTManager:
             logger.warning("Payload MQTT khong phai JSON hop le (%s): %s", msg.topic, exc)
             return
 
-        locker_id = self._extract_locker_id(msg.topic, payload)
-        if locker_id is None:
+        locker_ids = self._extract_locker_ids(msg.topic, payload)
+        if not locker_ids:
             return
-        self.handle_status_payload(locker_id, payload)
+        self.handle_status_payload(locker_ids[0], payload)
+
+    @staticmethod
+    def _extract_locker_ids(topic: str, payload: Dict[str, Any]) -> list[int]:
+        raw_ids = payload.get("locker_ids")
+        if isinstance(raw_ids, list) and raw_ids:
+            parsed: list[int] = []
+            for item in raw_ids:
+                try:
+                    parsed.append(int(item))
+                except (TypeError, ValueError):
+                    continue
+            if parsed:
+                return parsed
+        single = MQTTManager._extract_locker_id(topic, payload)
+        return [single] if single is not None else []
 
     @staticmethod
     def _extract_locker_id(topic: str, payload: Dict[str, Any]) -> Optional[int]:
@@ -135,13 +187,60 @@ class MQTTManager:
                 return None
         return None
 
+    @staticmethod
+    def _verify_incoming_status_hmac(locker_id: int, payload: Dict[str, Any]) -> bool:
+        """Xac thuc chu ky HMAC-SHA256 cho ban tin status / LWT tu ESP32."""
+        sig = str(payload.get("hmac") or "")
+        if len(sig) != 64:
+            return False
+        ts_raw = payload.get("timestamp", 0)
+        uptime_raw = payload.get("uptime_ms", 0)
+        try:
+            ts = int(ts_raw)
+            uptime_ms = int(uptime_raw)
+        except (TypeError, ValueError):
+            return False
+
+        raw_ids = payload.get("locker_ids")
+        if isinstance(raw_ids, list) and raw_ids and payload.get("online") is False:
+            try:
+                ids = [int(x) for x in raw_ids]
+            except (TypeError, ValueError):
+                return False
+            expected = sign_lwt(ids, ts, uptime_ms)
+            return hmac.compare_digest(expected, sig)
+
+        door_state = str(payload.get("door_state") or payload.get("door") or "")
+        lock_state = str(payload.get("lock_state") or "")
+        raw_alert = payload.get("alert")
+        alert_str = str(raw_alert).strip() if raw_alert is not None else "NONE"
+        if not alert_str:
+            alert_str = "NONE"
+        ack_id = str(payload.get("ack_command_id") or "")
+        expected = sign_status(
+            locker_id,
+            door_state,
+            lock_state,
+            alert_str,
+            ack_id,
+            ts,
+            uptime_ms,
+        )
+        return hmac.compare_digest(expected, sig)
+
     def handle_status_payload(
         self,
         locker_id: int,
         payload: Dict[str, Any],
         db_factory: Callable[[], Session] = SessionLocal,
+        verify_hmac: Optional[bool] = None,
     ) -> None:
         """Cap nhat trang thai cua/khoa/canh bao va nhat ky DOOR_OPEN_TIMEOUT (TC-07 & Muc 3.4)."""
+        should_verify = MQTT_VERIFY_STATUS_HMAC if verify_hmac is None else verify_hmac
+        if should_verify and not self._verify_incoming_status_hmac(locker_id, payload):
+            logger.warning("Tu choi ban tin status/LWT sai hoac thieu HMAC (locker_id=%s)", locker_id)
+            return
+
         ack_id = payload.get("ack_command_id")
         if ack_id:
             with self._ack_lock:
@@ -151,19 +250,28 @@ class MQTTManager:
 
         db = db_factory()
         try:
+            now = utc_now()
+            if payload.get("online") is False:
+                raw_ids = payload.get("locker_ids")
+                target_ids = (
+                    [int(x) for x in raw_ids]
+                    if isinstance(raw_ids, list) and raw_ids
+                    else [locker_id]
+                )
+                lockers = db.query(Locker).filter(Locker.id.in_(target_ids)).all()
+                for lk in lockers:
+                    lk.online = False
+                    lk.updated_at = now
+                if lockers:
+                    db.commit()
+                return
+
             locker = db.query(Locker).filter(Locker.id == locker_id).first()
             if locker is None:
                 logger.info("Bo qua status cho locker_id=%s (chua dang ky trong DB)", locker_id)
                 return
 
             prev_alert = locker.alert
-            now = utc_now()
-
-            if payload.get("online") is False:
-                locker.online = False
-                locker.updated_at = now
-                db.commit()
-                return
 
             self._heartbeat_lockers.add(locker_id)
             locker.online = True
@@ -219,8 +327,10 @@ class MQTTManager:
             return
         if door_state == "OPEN":
             session.door_opened = True
+            if session.status == "PENDING_PICKUP":
+                session.pickup_door_opened = True
             return
-        if session.status == "PENDING_PICKUP" and session.door_opened:
+        if session.status == "PENDING_PICKUP" and session.pickup_door_opened:
             session.status = "COMPLETED"
             session.check_out_at = now
             if not FACE_RETENTION_ON_COMPLETE:

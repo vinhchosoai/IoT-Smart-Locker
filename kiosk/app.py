@@ -11,7 +11,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SAMPLES_DIR = PROJECT_ROOT / "backend" / "tests" / "samples"
 load_dotenv(PROJECT_ROOT / ".env")
 BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000").rstrip("/")
-KIOSK_API_KEY = os.getenv("KIOSK_API_KEY", "")
+KIOSK_API_KEY = os.getenv("KIOSK_API_KEY", "iot-smartlocker-kiosk-2026")
 
 
 def kiosk_headers() -> dict:

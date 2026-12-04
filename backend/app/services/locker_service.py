@@ -54,18 +54,35 @@ def cleanup_session_states(db: Session) -> None:
             locker = db.query(Locker).filter(Locker.id == sess.locker_id).first()
             if locker is None or locker.door_state != "CLOSED":
                 continue
-            sess.status = "COMPLETED"
-            sess.check_out_at = now
-            _purge_biometric_data(sess)
-            locker.status = "AVAILABLE"
-            db.add(
-                ActionLog(
-                    locker_id=locker.id,
-                    session_id=sess.id,
-                    action="PICKUP_COMPLETED",
-                    details=f"Tu dong hoan tat nhan do tai {locker.label} sau {PICKUP_GRACE_SECONDS}s",
+            if sess.pickup_door_opened:
+                sess.status = "COMPLETED"
+                sess.check_out_at = now
+                _purge_biometric_data(sess)
+                locker.status = "AVAILABLE"
+                db.add(
+                    ActionLog(
+                        locker_id=locker.id,
+                        session_id=sess.id,
+                        action="PICKUP_COMPLETED",
+                        details=f"Tu dong hoan tat nhan do tai {locker.label} sau {PICKUP_GRACE_SECONDS}s",
+                    )
                 )
-            )
+            else:
+                # Khach chua he mo cua trong cua so nhan do: hoan ve ACTIVE, giu tu va du lieu khuon mat
+                sess.status = "ACTIVE"
+                sess.pickup_expires_at = None
+                locker.status = "OCCUPIED"
+                db.add(
+                    ActionLog(
+                        locker_id=locker.id,
+                        session_id=sess.id,
+                        action="PICKUP_TIMEOUT_REVERT",
+                        details=(
+                            f"Het han {PICKUP_GRACE_SECONDS}s nhan do tai {locker.label} "
+                            "nhung cua chua mo; hoan phien ve ACTIVE"
+                        ),
+                    )
+                )
             changed = True
 
         abandon_cutoff = now - timedelta(seconds=DEPOSIT_ABANDON_SECONDS)
@@ -176,6 +193,7 @@ def deposit_item(db: Session, image_bytes: bytes) -> Dict[str, Any]:
                 status="ACTIVE",
                 check_in_at=utc_now(),
                 door_opened=False,
+                pickup_door_opened=False,
             )
             db.add(session)
             db.flush()
@@ -316,8 +334,8 @@ def retrieve_item(db: Session, image_bytes: bytes) -> Dict[str, Any]:
             session.status = "PENDING_PICKUP"
             session.pickup_expires_at = now + timedelta(seconds=PICKUP_GRACE_SECONDS)
             if not reopen:
-                # Dat lai co cua de pha 2 chi chot khi cua mo roi dong sau lan mo chot nay
-                session.door_opened = False
+                # Dat lai co cua cua pha nhan do de chi chot COMPLETED khi cua mo roi dong
+                session.pickup_door_opened = False
 
             locker.status = "OCCUPIED"
             locker.lock_state = "UNLOCKED"

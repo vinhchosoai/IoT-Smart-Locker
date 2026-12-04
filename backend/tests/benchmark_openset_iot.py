@@ -1,4 +1,4 @@
-﻿"""Benchmark hop nhat: do tre he thong (n=100) va danh gia Open-Set Face Verification tren LFW.
+"""Benchmark hop nhat: do tre he thong (n=100) va danh gia Open-Set Face Verification tren LFW.
 
 Chay: python backend/tests/benchmark_openset_iot.py
 Dau ra: docs/charts/benchmark_unified_results.json va cac bieu do PNG trong docs/charts/.
@@ -36,14 +36,31 @@ import matplotlib  # noqa: E402
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+import paho.mqtt.client as mqtt  # noqa: E402
+from paho.mqtt.enums import CallbackAPIVersion  # noqa: E402
 from sklearn.metrics import auc, roc_curve  # noqa: E402
 
 from backend.app import face  # noqa: E402
-from backend.app.config import FACE_DISTANCE_THRESHOLD  # noqa: E402
+from backend.app.config import (  # noqa: E402
+    FACE_DISTANCE_THRESHOLD,
+    KIOSK_API_KEY,
+    MQTT_BROKER_HOST,
+    MQTT_BROKER_PORT,
+    MQTT_PASSWORD,
+    MQTT_TLS_CA_CERTS,
+    MQTT_TOPIC_PREFIX,
+    MQTT_USE_TLS,
+    MQTT_USERNAME,
+)
 from backend.app.db import SessionLocal, init_db  # noqa: E402
 from backend.app.main import app  # noqa: E402
 from backend.app.models import LockerSession  # noqa: E402
-from backend.app.mqtt_client import mqtt_manager  # noqa: E402
+from backend.app.mqtt_client import (  # noqa: E402
+    MQTTManager,
+    mqtt_manager,
+    sign_command,
+    sign_status,
+)
 from backend.app.routers import kiosk as kiosk_router  # noqa: E402
 from backend.seed import seed_defaults  # noqa: E402
 
@@ -90,16 +107,31 @@ class _LoopbackInfo:
 
 
 class _LoopbackClient:
-    """Client MQTT trong tien trinh: ACK duoc tra ve ngay (khong qua mang)."""
+    """Client MQTT trong tien trinh: ACK duoc ky HMAC va tra ve ngay (khong qua mang)."""
 
     def publish(self, topic, payload, qos=0):
         data = json.loads(payload)
+        ts = int(time.time())
+        uptime_ms = 1000
         ack = {
             "locker_id": data["locker_id"],
             "door": "CLOSED",
+            "door_state": "CLOSED",
             "lock_state": "UNLOCKED",
+            "alert": "NONE",
             "ack_command_id": data["command_id"],
             "ack_status": "OK",
+            "timestamp": ts,
+            "uptime_ms": uptime_ms,
+            "hmac": sign_status(
+                data["locker_id"],
+                "CLOSED",
+                "UNLOCKED",
+                "NONE",
+                data["command_id"],
+                ts,
+                uptime_ms,
+            ),
         }
         threading.Thread(
             target=mqtt_manager.handle_status_payload,
@@ -110,8 +142,98 @@ class _LoopbackClient:
 
 
 def _complete_pickup(locker_id: int) -> None:
-    mqtt_manager.handle_status_payload(locker_id, {"locker_id": locker_id, "door": "OPEN"})
-    mqtt_manager.handle_status_payload(locker_id, {"locker_id": locker_id, "door": "CLOSED"})
+    mqtt_manager.handle_status_payload(
+        locker_id, {"locker_id": locker_id, "door": "OPEN"}, verify_hmac=False
+    )
+    mqtt_manager.handle_status_payload(
+        locker_id, {"locker_id": locker_id, "door": "CLOSED"}, verify_hmac=False
+    )
+
+
+def _measure_broker_rtt_ack(n_runs: int = N_LATENCY, n_warmup: int = N_WARMUP) -> list[float] | None:
+    """Do RTT thuc te qua MQTT Broker (publish command co HMAC -> gia lap ESP32 tra ACK co HMAC)."""
+    bench_prefix = f"{MQTT_TOPIC_PREFIX}_bench_{os.getpid()}_{int(time.time())}"
+    cmd_topic = f"{bench_prefix}/locker/1/command"
+    status_topic = f"{bench_prefix}/locker/1/status"
+
+    sim_ready = threading.Event()
+    sim_client = mqtt.Client(
+        callback_api_version=CallbackAPIVersion.VERSION2,
+        client_id=f"smartlocker-bench-esp-{os.getpid()}-{int(time.time())}",
+    )
+    if MQTT_USERNAME:
+        sim_client.username_pw_set(MQTT_USERNAME, MQTT_PASSWORD or None)
+    if MQTT_USE_TLS:
+        sim_client.tls_set(ca_certs=MQTT_TLS_CA_CERTS or None)
+
+    def _sim_on_connect(client, userdata, flags, reason_code, properties=None):
+        if reason_code == 0:
+            client.subscribe(cmd_topic, qos=1)
+            sim_ready.set()
+
+    def _sim_on_message(client, userdata, msg):
+        try:
+            data = json.loads(msg.payload.decode("utf-8"))
+        except Exception:
+            return
+        lid = int(data.get("locker_id", 1))
+        cmd = str(data.get("command") or data.get("action") or "")
+        cmd_id = str(data.get("command_id") or "")
+        ts_cmd = int(data.get("timestamp") or 0)
+        if data.get("hmac") != sign_command(lid, cmd, cmd_id, ts_cmd):
+            return
+        ts_now = int(time.time())
+        uptime_ms = 5000
+        ack = {
+            "locker_id": lid,
+            "online": True,
+            "door": "CLOSED",
+            "door_state": "CLOSED",
+            "lock_state": "UNLOCKED",
+            "alert": "NONE",
+            "ack_command_id": cmd_id,
+            "ack_status": "OK",
+            "timestamp": ts_now,
+            "uptime_ms": uptime_ms,
+            "hmac": sign_status(lid, "CLOSED", "UNLOCKED", "NONE", cmd_id, ts_now, uptime_ms),
+        }
+        client.publish(status_topic, json.dumps(ack), qos=1)
+
+    sim_client.on_connect = _sim_on_connect
+    sim_client.on_message = _sim_on_message
+
+    mgr = MQTTManager()
+    rtt_ms: list[float] = []
+    with patch("backend.app.mqtt_client.MQTT_TOPIC_PREFIX", bench_prefix):
+        try:
+            sim_client.connect_async(MQTT_BROKER_HOST, MQTT_BROKER_PORT, keepalive=60)
+            sim_client.loop_start()
+            mgr.start()
+            if not sim_ready.wait(timeout=6.0) or not mgr._connected.wait(timeout=6.0):
+                print("[WARN] Khong the ket noi MQTT Broker de do RTT thuc te; bo qua phep do nay.")
+                return None
+            time.sleep(0.3)
+            for i in range(n_warmup + n_runs):
+                t0 = time.perf_counter()
+                ok = mgr.publish_command(
+                    1, "OPEN", "BENCHMARK_BROKER", None, "STAFF", wait_ack=True
+                )
+                elapsed = (time.perf_counter() - t0) * 1000.0
+                if not ok:
+                    raise RuntimeError("MQTT Broker RTT khong nhan duoc ACK")
+                if i >= n_warmup:
+                    rtt_ms.append(elapsed)
+            return rtt_ms
+        except Exception as exc:
+            print(f"[WARN] Loi khi do RTT qua MQTT Broker ({MQTT_BROKER_HOST}:{MQTT_BROKER_PORT}): {exc}")
+            return None
+        finally:
+            mgr.stop()
+            try:
+                sim_client.loop_stop()
+                sim_client.disconnect()
+            except Exception:
+                pass
 
 
 def measure_latency() -> dict:
@@ -120,6 +242,7 @@ def measure_latency() -> dict:
     img_a1 = (SAMPLES_DIR / "person_a_1.jpg").read_bytes()
     img_a2 = (SAMPLES_DIR / "person_a_2.jpg").read_bytes()
     results: dict[str, list[float]] = {}
+    kiosk_headers = {"X-Kiosk-Key": KIOSK_API_KEY} if KIOSK_API_KEY else {}
 
     # 1. AI YuNet + SFace + CLAHE
     for _ in range(N_WARMUP):
@@ -145,7 +268,9 @@ def measure_latency() -> dict:
                 for i in range(N_WARMUP + N_LATENCY):
                     t0 = time.perf_counter()
                     r_dep = client.post(
-                        "/api/kiosk/deposit", files={"file": ("a1.jpg", img_a1, "image/jpeg")}
+                        "/api/kiosk/deposit",
+                        files={"file": ("a1.jpg", img_a1, "image/jpeg")},
+                        headers=kiosk_headers,
                     )
                     t_dep = (time.perf_counter() - t0) * 1000.0
                     if r_dep.status_code != 200:
@@ -154,7 +279,9 @@ def measure_latency() -> dict:
 
                     t0 = time.perf_counter()
                     r_ret = client.post(
-                        "/api/kiosk/retrieve", files={"file": ("a2.jpg", img_a2, "image/jpeg")}
+                        "/api/kiosk/retrieve",
+                        files={"file": ("a2.jpg", img_a2, "image/jpeg")},
+                        headers=kiosk_headers,
                     )
                     t_ret = (time.perf_counter() - t0) * 1000.0
                     if r_ret.status_code != 200:
@@ -197,6 +324,11 @@ def measure_latency() -> dict:
         if not was_connected:
             mqtt_manager._connected.clear()
     results["mqtt_publish_ack_loopback"] = ack_ms
+
+    # 6. MQTT Broker RTT + ACK thuc te qua mang
+    broker_rtt = _measure_broker_rtt_ack()
+    if broker_rtt:
+        results["mqtt_broker_rtt_ack"] = broker_rtt
 
     return {name: describe(vals) for name, vals in results.items()}, results
 
@@ -544,6 +676,7 @@ def main() -> int:
         "notes": [
             "Latency of kiosk endpoints is measured end-to-end through FastAPI TestClient with the real YuNet+SFace+CLAHE pipeline and a SQLite temp DB; MQTT publish is mocked there.",
             "MQTT Publish + ACK Loopback is an in-process loopback (HMAC signing + ACK Event wait), not a network round trip to a broker.",
+            f"MQTT Broker RTT + ACK is measured over the live broker ({MQTT_BROKER_HOST}:{MQTT_BROKER_PORT}) with HMAC-signed command and HMAC-signed ESP32 simulator ACK.",
         ],
         "latency_ms": latency_stats,
         "open_set_verification": open_set,
